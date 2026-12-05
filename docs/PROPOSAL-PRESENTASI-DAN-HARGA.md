@@ -20,7 +20,7 @@ Berbeda dari website toko online biasa yang hanya berfungsi sebagai "brosur digi
 | :--- | :--- | :--- | :--- |
 | **Konsumen / Pembeli Online** | Smartphone & Laptop (Publik) | Mencari produk beku (sambosa, roti canai, kurma), memilih varian rasa/pack, mengetahui alamat & jam buka toko, order cepat via WA. | Tampilan cepat tanpa unduh aplikasi, navigasi interaktif, kalkulasi keranjang otomatis, dan pemesanan WA transparan. |
 | **Kasir / Staf Toko** | Tablet / HP Kasir / PC Kasir | Mencatat transaksi pembeli di tempat, input pesanan cepat, cek stok tersisa, dan cetak bukti kuitansi belanja. | Pencarian produk instan, stepper kuantitas mudah disentuh, otomatis potong stok, dan cetak kuitansi PDF/kertas kasir. |
-| **Pemilik Toko (Merchant Owner)** | Layar Laptop / Smartphone Pemilik | Memantau omset harian, melihat produk paling laku, ganti foto produk toko, restock barang, unduh laporan penjualan. | Kontrol penuh bisnis 24/7, privasi login ber-password/PIN, data tersimpan aman, dan analisa grafik omzet harian. |
+| **Pemilik Toko (Merchant Owner)** | Layar Laptop / Smartphone Pemilik | Memantau omset harian, melihat produk paling laku, ganti foto produk toko, restock barang, unduh laporan penjualan. | Kontrol bisnis dari mana saja, login per akun dengan password, data tersimpan di database online, dan analisa grafik omzet harian. |
 
 ---
 
@@ -54,7 +54,7 @@ flowchart TD
     C --> D["Bilah Melayang Cepat Menampilkan Jumlah Item & Total Rp"]
     D --> E["Klik 'Bayar Sekarang' atau Buka Panel Detail Transaksi"]
     E --> F["Input Nama Pembeli (Opsional) & Pilih Metode Bayar (Tunai / Transfer / QRIS)"]
-    F --> G["Klik Tombol 'Simpan Transaksi & Cetak Kuitansi'"]
+    F --> G["Klik Tombol 'Simpan transaksi'"]
     G --> H["Sistem Menyimpan Transaksi & Mengurangi Stok Produk Otomatis"]
     H --> I["Muncul Popup Kuitansi Resmi Alba Food Market"]
     I --> J1["Klik 'Cetak / PDF' untuk Cetak Struk Kertas"]
@@ -72,7 +72,7 @@ flowchart LR
     B --> D["2. Kelola Produk: Unggah / Ganti Foto Produk & Edit Harga"]
     B --> E["3. Kelola Stok: Tambah / Kurangi Stok yang Sinkron ke Web"]
     B --> F["4. Laporan: Filter Tanggal Transaksi & Ekspor CSV Excel"]
-    B --> G["5. Pengaturan: Ganti Password / PIN & Unduh Cadangan JSON"]
+    B --> G["5. Pengaturan: Ganti Password & Unduh Cadangan JSON (transaksi dan stok)"]
 ```
 
 ---
@@ -112,7 +112,7 @@ flowchart LR
    - Cetak struk kuitansi kasir dengan format thermal 80mm dan tombol langsung bagikan kuitansi via WhatsApp pembeli.
 4. **Kelola Produk & Penggantian Foto (Product Manager)**:
    - Fitur unggah foto langsung dari kamera HP atau komputer.
-   - **Kompresi Foto Otomatis**: Foto dikompresi di sisi browser menjadi format WebP berkualitas tinggi dengan bobot ringan di bawah 150 KB untuk menghemat kuota internet dan mempercepat loading.
+   - **Kompresi Foto Otomatis**: Foto dikompresi di sisi browser menjadi JPEG (sisi terpanjang 1000 px, maksimal 500 KB) agar hemat kuota dan loading tetap cepat.
    - Edit nama, varian rasa, ukuran kemasan, harga normal, harga grosir/reseller, dan status unggulan.
 5. **Manajemen Stok Real-time**:
    - Banner peringatan dini ketika ada barang yang stoknya menipis (di bawah 5 pack).
@@ -121,7 +121,7 @@ flowchart LR
    - Rekap omzet harian dengan pemilih tanggal kalender.
    - Tombol **Ekspor CSV** satu-klik yang dapat langsung dibuka di Microsoft Excel atau Google Sheets untuk pencatatan akuntansi toko.
 7. **Keamanan & Pencadangan Data (Settings)**:
-   - Fitur ganti password / PIN pemilik toko.
+   - Fitur ganti password akun sendiri.
    - Tombol **Unduh Backup JSON** untuk menyimpan seluruh arsip transaksi dan stok secara lokal kapan pun dibutuhkan.
 
 ---
@@ -130,8 +130,8 @@ flowchart LR
 
 | Keunggulan | Website Alba Food Market | Website Toko Online Biasa / Template Murahan |
 | :--- | :--- | :--- |
-| **Biaya Bulanan Database** | **Rp 0,- (Gratis Selamanya)** karena menggunakan arsitektur modern Local-First Storage. | Rp 200.000 - Rp 500.000 / bulan untuk sewa database SQL / Firebase. |
-| **Kecepatan Akses** | **Maksimal (Skor 95-100 Google Lighthouse)** dibangun dengan Next.js 15 App Router & Static Site Generation. | Sering lambat (> 4 detik) karena memuat plugin CMS yang berat. |
+| **Biaya Bulanan Database** | **Rp 0,- selama masih dalam kuota paket gratis** database dan hosting (Turso + Vercel). Bila kuota terlampaui, ada biaya sesuai penyedia. | Rp 200.000 - Rp 500.000 / bulan untuk sewa database SQL / Firebase. |
+| **Kecepatan Akses** | Dibangun dengan Next.js 15 App Router. Skor Lighthouse belum diukur pada domain produksi. | Sering lambat (> 4 detik) karena memuat plugin CMS yang berat. |
 | **Komisi Marketplace** | **0% Tanpa Potongan**. Penjualan via WA dan kasir masuk 100% ke rekening toko. | Terpotong 5% - 10% setiap transaksi oleh marketplace online. |
 | **Kasir & Kuitansi** | **Sudah Termasuk Kasir POS**. Cetak nota struk dan bagikan struk via WA langsung tersedia. | Harus berlangganan aplikasi POS kasir terpisah (Rp 150.000/bln). |
 | **Akses di Layar HP** | **Penuh Responsif Mobile-First**. Nyaman dijalankan kasir dan pemilik toko langsung dari browser smartphone. | Tampilan admin di HP sering rusak, tulisan bertumpuk, dan tombol terlalu kecil. |
@@ -161,7 +161,7 @@ Berikut adalah panduan struktur penawaran harga (*rate card*) yang dapat Anda gu
 |  + Generator kuitansi belanja (Cetak Thermal / PDF / Kirim Struk WA)              |
 |  + Kelola stok barang real-time (otomatis potong stok saat kasir input)           |
 |  + Laporan penjualan harian & fitur Ekspor CSV Excel                              |
-|  + Sistem keamanan login password/PIN pemilik toko                                |
+|  + Sistem keamanan login per akun dengan password                                 |
 +-----------------------------------------------------------------------------------+
 |  PAKET 3: ENTERPRISE COMPLETE RETAIL ECOSYSTEM (Rp 12.000.000 - Rp 15.000.000)    |
 |  (RANCANGAN SAAT INI YANG TELAH KITA BANGUN LENGKAP)                              |
@@ -169,9 +169,9 @@ Berikut adalah panduan struktur penawaran harga (*rate card*) yang dapat Anda gu
 |  - Semua fitur Paket 1 & Paket 2                                                  |
 |  + Standalone Executive Merchant Dashboard dengan Sidebar Navigasi Vertikal       |
 |  + Grafik Tren Penjualan 7 Hari Otomatis & Leaderboard Produk Paling Laris        |
-|  + Modul Pengelola Foto Produk (Upload langsung kamera HP + Kompresi WebP)        |
+|  + Modul Pengelola Foto Produk (Upload langsung kamera HP + kompresi JPEG)        |
 |  + Floating Mobile Checkout Bar untuk kasir HP super cepat                        |
-|  + Modul Cadangan Data (JSON Full Backup System)                                  |
+|  + Modul Cadangan Data (JSON: transaksi dan stok)                                 |
 |  + Optimasi SEO Google Schema.org untuk pencarian lokal Sawangan Depok            |
 |  + Garansi bug & pelatihan penggunaan sistem hingga mahir                         |
 +-----------------------------------------------------------------------------------+
@@ -187,7 +187,7 @@ Berikut adalah panduan struktur penawaran harga (*rate card*) yang dapat Anda gu
 | **Sistem Keranjang & Integrasi WA** | Cart Drawer, Multi-Variant Modal, WhatsApp API Template Link Builder | Rp 2.000.000 | Rp 1.500.000 |
 | **Terminal Kasir POS & Kuitansi** | POS Multi-metode pembayaran, auto-stock decrement, cetak nota thermal 80mm & WA | Rp 3.000.000 | Rp 2.500.000 |
 | **Dashboard Analytics & Sidebar** | Left-side Vertical Sidebar, Drawer Mobile, Grafik 7 Hari, Metrik Finansial | Rp 3.500.000 | Rp 2.500.000 |
-| **Modul Foto & Kompresi WebP** | Upload foto client-side, resize & compress lossless WebP, live store sync | Rp 2.500.000 | Rp 2.000.000 |
+| **Modul Foto & Kompresi** | Upload foto client-side, resize dan kompres JPEG, tampil ke pembeli | Rp 2.500.000 | Rp 2.000.000 |
 | **Laporan & Ekspor CSV** | Rekap omset, filtering rentang tanggal, pembuat berkas CSV Excel | Rp 1.500.000 | Rp 1.000.000 |
 | **Setup Cloud & Domain Deployment**| Vercel Cloud Server, SSL HTTPS, Google Local Business Schema Metadata | Rp 1.500.000 | Rp 1.000.000 |
 | **TOTAL NILAI ESTIMASI** | **Platform Komersial Siap Pakai** | **Rp 17.000.000** | **Rp 13.500.000** *(Bisa dinegosiasikan)* |
@@ -215,7 +215,7 @@ Saat mempresentasikan sistem ini ke klien/pemilik toko, ikuti 4 babak presentasi
    - Ketik nama produk di kolom pencarian atau klik kategori.
    - Tekan tombol `+` pada 2-3 barang.
    - Tunjukkan **Floating Bar** di bawah layar HP: *"3 item · Rp 75.000"*.
-   - Tekan **Bayar Sekarang**, pilih metode **QRIS**, lalu tekan **Simpan Transaksi**.
+   - Tekan **Bayar Sekarang**, pilih metode **QRIS**, lalu tekan **Simpan transaksi**.
 3. Seketika muncul **Kuitansi Resmi Alba Food Market**:
    - Tunjukkan tombol **Cetak Struk** dan tombol **Kirim WhatsApp**.
 4. *Poin Bicara ke Klien*: *"Ibu tidak perlu sewa mesin kasir mahal atau aplikasi kasir bulanan. Cukup pakai HP atau tablet toko, kasir langsung bisa melayani pembeli dan stok otomatis terpotong."*
@@ -226,7 +226,7 @@ Saat mempresentasikan sistem ini ke klien/pemilik toko, ikuti 4 babak presentasi
 3. Buka tab **Kelola Produk & Foto**:
    - Tunjukkan tombol **Ganti Foto**. Tunjukkan bahwa foto dari HP bisa langsung di-upload dan otomatis terkompresi ringan tanpa membuat website lemot.
 4. Buka tab **Kelola Stok**:
-   - Ubah angka stok suatu barang, lalu buka website di tab lain untuk membuktikan stok langsung berubah seketika (*real-time sync*).
+   - Ubah angka stok suatu barang, lalu buka website di tab lain: stok berubah di halaman pembeli dalam sekitar 1 menit atau saat tab dibuka kembali.
 5. Buka tab **Laporan Penjualan**:
    - Klik **Ekspor CSV**: Tunjukkan bahwa dalam 1 detik, laporan transaksi sudah terunduh dalam format Excel yang siap diserahkan ke pencatatan pembukuan.
 

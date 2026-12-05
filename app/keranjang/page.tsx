@@ -1,17 +1,84 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CartLines, CartTotal } from "@/components/CartLines";
-import { orderMessage, useCart, type OrderForm } from "@/lib/cart";
+import { newOrderRef, orderMessage, useCart, type OrderForm } from "@/lib/cart";
+import { orderImage } from "@/lib/orderImage";
 import { waLink } from "@/lib/brand";
 
 export default function CartPage() {
   const { lines, items, total, clear, ready } = useCart();
-  const [form, setForm] = useState<OrderForm>({ name: "", mode: "antar", address: "", note: "" });
+  const [form, setForm] = useState<OrderForm>({ name: "", phone: "", mode: "antar", address: "", note: "" });
   const set = (patch: Partial<OrderForm>) => setForm((f) => ({ ...f, ...patch }));
+  // Kode dibuat di browser (bukan saat render server) agar tidak berbeda antara server dan klien.
+  const [ref, setRef] = useState("");
+  const [sending, setSending] = useState(false);
+  const [hint, setHint] = useState("");
+  useEffect(() => setRef(newOrderRef()), []);
 
-  const message = useMemo(() => orderMessage(items, form, total), [items, form, total]);
+  const message = useMemo(() => orderMessage(items, form, total, ref || undefined), [items, form, total, ref]);
+  const valid = form.name.trim().length >= 2 && (form.mode === "ambil" || form.address.trim().length >= 5);
+
+  /** Catat pesanan di dashboard toko (daftar Pesanan). Gagal pun gambar pesanan tetap terkirim ke WhatsApp. */
+  const record = () => {
+    void fetch("/api/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        ref,
+        name: form.name,
+        phone: form.phone,
+        mode: form.mode,
+        address: form.address,
+        note: form.note,
+        items: items.map((i) => ({ slug: i.slug, qty: i.qty })),
+      }),
+    }).catch(() => undefined);
+    setRef(newOrderRef());
+  };
+
+  /** Kirim struk PNG: lembar bagikan di HP (pilih WhatsApp), di komputer gambar disalin lalu chat WhatsApp dibuka. */
+  const send = async () => {
+    setHint("");
+    setSending(true);
+    try {
+      let file: File;
+      try {
+        file = new File([await orderImage(items, form, total, ref)], `pesanan-${ref}.png`, { type: "image/png" });
+      } catch {
+        // Gambar gagal dibuat (mis. browser lama): kirim teks seperti sebelumnya.
+        record();
+        window.location.href = waLink(message);
+        return;
+      }
+      const caption = `Pesanan ${ref} - ${form.name}`;
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], text: caption });
+          record();
+          return;
+        } catch (e) {
+          if ((e as Error).name === "AbortError") return; // pembeli membatalkan
+        }
+      }
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": file })]);
+        setHint("Gambar pesanan sudah disalin. Di chat WhatsApp yang terbuka, tempel (Ctrl+V) lalu kirim.");
+      } catch {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(file);
+        a.download = file.name;
+        a.click();
+        setHint("Gambar pesanan tersimpan. Di chat WhatsApp yang terbuka, lampirkan gambar itu lalu kirim.");
+      }
+      record();
+      window.open(waLink(caption), "_blank");
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
     <section className="wrap section">
@@ -32,7 +99,17 @@ export default function CartPage() {
             <CartTotal />
             <label className="field">
               Nama
-              <input value={form.name} onChange={(e) => set({ name: e.target.value })} autoComplete="name" />
+              <input value={form.name} onChange={(e) => set({ name: e.target.value })} autoComplete="name" required />
+            </label>
+            <label className="field">
+              No. HP / WhatsApp <small>(opsional)</small>
+              <input
+                value={form.phone}
+                onChange={(e) => set({ phone: e.target.value })}
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="Contoh: 0812-3456-7890"
+              />
             </label>
             <label className="field">
               Ambil atau antar
@@ -44,17 +121,22 @@ export default function CartPage() {
             {form.mode === "antar" ? (
               <label className="field">
                 Alamat
-                <textarea value={form.address} onChange={(e) => set({ address: e.target.value })} autoComplete="street-address" />
+                <textarea value={form.address} onChange={(e) => set({ address: e.target.value })} autoComplete="street-address" required />
               </label>
             ) : null}
             <label className="field">
               Catatan
               <textarea value={form.note} onChange={(e) => set({ note: e.target.value })} />
             </label>
-            <a className="btn btn-red btn-block" href={waLink(message)}>
-              Kirim pesanan via WhatsApp
-            </a>
-            <p className="fine">Pesanan lengkap dengan harga terkirim ke WhatsApp. Ongkir dikonfirmasi admin.</p>
+            <button type="button" className="btn btn-red btn-block" disabled={!valid || sending} onClick={send}>
+              {sending ? "Menyiapkan gambar…" : "Kirim pesanan via WhatsApp"}
+            </button>
+            <p className="fine">
+              {hint ||
+                (valid
+                  ? "Pesanan dikirim sebagai gambar struk ke WhatsApp. Ongkir dikonfirmasi admin."
+                  : `Isi nama${form.mode === "antar" ? " dan alamat antar" : ""} dulu agar pesanan bisa dikirim.`)}
+            </p>
           </form>
         </div>
       )}

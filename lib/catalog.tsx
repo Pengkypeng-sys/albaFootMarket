@@ -1,119 +1,101 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { products as defaultProducts, type CategoryId, type Product } from "@/data/products";
+import { api } from "./api";
 
-/** Daftar produk hasil sunting dashboard; kosong = pakai katalog bawaan. */
-const KEY = "alba-custom-products-v2";
+type Snapshot = { products: Product[]; stock: Record<string, number>; sold: Record<string, number> };
 
 type CatalogApi = {
   products: Product[];
   ready: boolean;
   featured: Product[];
+  /** Stok yang diatur pemilik per slug (tanpa fallback ke stok awal katalog). */
+  stockMap: Record<string, number>;
+  /** Jumlah terjual dari transaksi yang tercatat, per slug. */
+  soldMap: Record<string, number>;
   getProduct: (slug: string) => Product | undefined;
   variantsOf: (category: CategoryId) => Product[];
-  saveProduct: (product: Product) => void;
-  deleteProduct: (slug: string) => void;
-  resetToDefault: () => void;
+  refresh: () => Promise<void>;
+  /** Ubah stok di layar seketika; simpan ke server dilakukan pemanggil. */
+  patchStock: (slug: string, qty: number | null) => void;
+  saveProduct: (product: Product, opts: { isNew: boolean; stock: number | null }) => Promise<void>;
+  deleteProduct: (slug: string) => Promise<void>;
 };
 
 const CatalogContext = createContext<CatalogApi | null>(null);
 
-function loadProducts(): Product[] {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultProducts;
-    const parsed = JSON.parse(raw) as Product[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : defaultProducts;
-  } catch {
-    return defaultProducts;
-  }
-}
+const REFRESH_MS = 60_000;
 
-/** Satu-satunya sumber daftar produk di toko dan dashboard. Disimpan di localStorage perangkat ini. */
+/**
+ * Satu-satunya sumber katalog, stok, dan jumlah terjual di toko dan dashboard. Data ada di server (database),
+ * jadi perubahan pemilik terlihat oleh semua pengunjung. Sebelum data server tiba (atau bila gagal dimuat),
+ * katalog bawaan dari kode dipakai agar halaman tetap tampil.
+ */
 export function CatalogProvider({ children }: { children: ReactNode }) {
-  const [products, setProducts] = useState<Product[]>(defaultProducts);
+  const [snap, setSnap] = useState<Snapshot>({ products: defaultProducts, stock: {}, sold: {} });
   const [ready, setReady] = useState(false);
-  const ref = useRef<Product[]>(defaultProducts);
 
-  const apply = useCallback((next: Product[]) => {
-    ref.current = next;
-    setProducts(next);
+  const refresh = useCallback(async () => {
+    try {
+      setSnap(await api<Snapshot>("/api/catalog"));
+    } catch {
+      // Gagal sementara (offline/server): pertahankan data terakhir.
+    } finally {
+      setReady(true);
+    }
   }, []);
 
   useEffect(() => {
-    apply(loadProducts());
-    setReady(true);
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === KEY || e.key === null) apply(loadProducts());
+    void refresh();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
     };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [apply]);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    const timer = setInterval(onVisible, REFRESH_MS);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      clearInterval(timer);
+    };
+  }, [refresh]);
 
-  const api = useMemo<CatalogApi>(() => {
-    const persist = (next: Product[]) => {
-      localStorage.setItem(KEY, JSON.stringify(next));
-      apply(next);
-    };
+  const value = useMemo<CatalogApi>(() => {
+    const { products } = snap;
     return {
       products,
       ready,
       featured: products.filter((p) => p.featured),
+      stockMap: snap.stock,
+      soldMap: snap.sold,
       getProduct: (slug) => products.find((p) => p.slug === slug),
       variantsOf: (category) => products.filter((p) => p.category === category),
-      saveProduct(product) {
-        const cur = ref.current;
-        const i = cur.findIndex((p) => p.slug === product.slug);
-        persist(i >= 0 ? cur.map((p, n) => (n === i ? { ...p, ...product } : p)) : [product, ...cur]);
+      refresh,
+      patchStock(slug, qty) {
+        setSnap((s) => {
+          const stock = { ...s.stock };
+          if (qty === null) delete stock[slug];
+          else stock[slug] = qty;
+          return { ...s, stock };
+        });
       },
-      deleteProduct(slug) {
-        persist(ref.current.filter((p) => p.slug !== slug));
+      async saveProduct(product, opts) {
+        await api(`/api/products/${product.slug}`, { method: "PUT", json: { product, isNew: opts.isNew, stock: opts.stock } });
+        await refresh();
       },
-      resetToDefault() {
-        localStorage.removeItem(KEY);
-        apply(defaultProducts);
+      async deleteProduct(slug) {
+        await api(`/api/products/${slug}`, { method: "DELETE" });
+        await refresh();
       },
     };
-  }, [products, ready, apply]);
+  }, [snap, ready, refresh]);
 
-  return <CatalogContext.Provider value={api}>{children}</CatalogContext.Provider>;
+  return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>;
 }
 
 export function useCatalog() {
   const ctx = useContext(CatalogContext);
   if (!ctx) throw new Error("useCatalog di luar CatalogProvider");
   return ctx;
-}
-
-/** Perkecil foto unggahan lewat canvas supaya muat di localStorage (~40KB). */
-export function compressProductPhoto(file: File, maxSide = 640): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        let { width, height } = img;
-        const longest = Math.max(width, height);
-        if (longest > maxSide) {
-          width = Math.round((width * maxSide) / longest);
-          height = Math.round((height * maxSide) / longest);
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(e.target?.result as string);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/jpeg", 0.84));
-      };
-      img.onerror = reject;
-      img.src = e.target?.result as string;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
 }

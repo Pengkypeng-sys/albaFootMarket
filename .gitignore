@@ -7,3 +7,5 @@ out
 !.env.example
 .data/
 tsconfig.tsbuildinfo
+graphify-out/
+.opencode/

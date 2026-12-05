@@ -55,7 +55,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <>
       <header className="nav">
         <div className="wrap nav-row" data-search={path !== "/"}>
-          <Link href="/" className="logo" aria-label="Alba Food Market, beranda">
+          <Link href="/" className="logo" aria-label={`${contact.name}, beranda`}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- logo statis kecil di atas lipatan */}
+            <img src="/logo-mark.png" alt="" width={34} height={34} />
             <b>Alba</b>
             <span> Food Market</span>
           </Link>
@@ -80,7 +82,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main>{children}</main>
+      <main key={path}>{children}</main>
 
       <footer className="site">
         <div className="wrap foot">
@@ -96,7 +98,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <li><Link href="/lokasi">Lokasi</Link></li>
               <li><Link href="/keranjang">Keranjang</Link></li>
               <li>
-                <Link href="/admin" style={{ color: "var(--red)", fontWeight: 600 }}>
+                <Link href="/admin" style={{ color: "#ffb8a3", fontWeight: 600 }}>
                   Login Pemilik / Kasir
                 </Link>
               </li>
@@ -113,12 +115,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="wrap legal">
-          © {new Date().getFullYear()} {contact.name}
+          © {new Date().getFullYear()} {contact.name} · {contact.company}
           {partners.map((p) => (
             <span key={p.handle}>
               {" · "}
               <a href={p.url} target="_blank" rel="noreferrer">{p.handle}</a>
             </span>
+          ))}
+        </div>
+        <div className="foot-photos" aria-hidden="true">
+          {["/hero/kebab.webp", "/hero/sambosa.webp", "/hero/roti-canai.webp", "/hero/onde-onde.webp", "/products/camilan.jpg"].map((src) => (
+            // eslint-disable-next-line @next/next/no-img-element -- dekoratif dan di bawah layar; lazy agar tidak menunda halaman
+            <img key={src} src={src} alt="" loading="lazy" decoding="async" />
           ))}
         </div>
       </footer>

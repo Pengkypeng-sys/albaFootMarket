@@ -60,7 +60,7 @@ export default function LokasiPage() {
             </div>
           </div>
         </div>
-        <iframe className="map" title="Peta Alba Food Market" src={embed} loading="lazy" />
+        <iframe className="map" title={`Peta ${contact.name}`} src={embed} loading="lazy" />
       </div>
     </section>
   );

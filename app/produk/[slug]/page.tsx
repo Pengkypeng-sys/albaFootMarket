@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ProductDetail } from "@/components/ProductDetail";
 import { getProduct, products } from "@/data/products";
+import { contact } from "@/lib/brand";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -15,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!product) return { title: "Produk" };
   return {
     title: `${product.name} Depok`,
-    description: `${product.name} di Alba Food Market, Sawangan Depok. ${product.summary}`,
+    description: `${product.name} di ${contact.name}, Sawangan Depok. ${product.summary}`,
     alternates: { canonical: `/produk/${product.slug}` },
     openGraph: { images: [product.image] },
   };

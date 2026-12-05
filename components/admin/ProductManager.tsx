@@ -1,9 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { categories, formatRp, thumb, type CategoryId, type Product } from "@/data/products";
-import { compressProductPhoto, useCatalog } from "@/lib/catalog";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { categories, formatRp, thumb, type CategoryId, type Product, type Shot } from "@/data/products";
+import { contact } from "@/lib/brand";
+import { useCatalog } from "@/lib/catalog";
+import { api } from "@/lib/api";
+import { uploadProductPhoto } from "@/lib/photos";
 import { useSales } from "@/lib/sales";
+import { Icon } from "./icons";
 
 const presetPhotos = [
   { label: "Sambosa", src: "/products/sambosa-frozen.jpg" },
@@ -17,15 +21,20 @@ const presetPhotos = [
   { label: "Minuman", src: "/products/minuman.svg" },
 ];
 
+/** Sama dengan batas di server (`/api/products`): satu foto utama + 7 foto tambahan. */
+const MAX_MORE = 7;
+
 export function ProductManager() {
-  const { products, saveProduct, deleteProduct, resetToDefault } = useCatalog();
-  const { stockOf, setStockOf } = useSales();
+  const { products, saveProduct, deleteProduct } = useCatalog();
+  const { stockOf } = useSales();
   const [search, setSearch] = useState("");
   const [activeCat, setActiveCat] = useState<CategoryId | "semua">("semua");
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const moreInputRef = useRef<HTMLInputElement | null>(null);
 
   // Form state
   const [formName, setFormName] = useState("");
@@ -34,10 +43,21 @@ export function ProductManager() {
   const [formPack, setFormPack] = useState("");
   const [formPrice, setFormPrice] = useState<number | "">("");
   const [formWholesale, setFormWholesale] = useState<number | "">("");
-  const [formStock, setFormStock] = useState<number>(20);
+  const [formWholesaleMin, setFormWholesaleMin] = useState<number | "">("");
+  const [formStock, setFormStock] = useState<number | "">("");
+  // Modal per pack: privat (bukan bagian katalog publik), disimpan lewat /api/costs.
+  const [costs, setCosts] = useState<Record<string, number>>({});
+  const [formCost, setFormCost] = useState<number | "">("");
   const [formSummary, setFormSummary] = useState("");
   const [formImage, setFormImage] = useState("");
   const [formFeatured, setFormFeatured] = useState(false);
+  const [formMore, setFormMore] = useState<Shot[]>([]);
+
+  useEffect(() => {
+    api<{ costs: Record<string, number> }>("/api/costs")
+      .then((r) => setCosts(r.costs))
+      .catch(() => undefined);
+  }, []);
 
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
@@ -61,10 +81,13 @@ export function ProductManager() {
     setFormPack(p.pack || p.packSize || "");
     setFormPrice(p.price || "");
     setFormWholesale(p.wholesalePrice || "");
-    setFormStock(stockOf(p.slug));
+    setFormWholesaleMin(p.wholesaleMin || "");
+    setFormCost(costs[p.slug] ?? "");
+    setFormStock(stockOf(p.slug) ?? "");
     setFormSummary(p.summary || "");
     setFormImage(p.image || "/products/sambosa-frozen.jpg");
     setFormFeatured(Boolean(p.featured));
+    setFormMore(p.more ?? []);
   };
 
   const openNew = () => {
@@ -76,10 +99,13 @@ export function ProductManager() {
     setFormPack("Isi 10");
     setFormPrice(35000);
     setFormWholesale("");
-    setFormStock(25);
-    setFormSummary("Produk berkualitas dari Alba Food Market.");
+    setFormWholesaleMin("");
+    setFormCost("");
+    setFormStock("");
+    setFormSummary(`Produk berkualitas dari ${contact.name}.`);
     setFormImage("/products/sambosa-frozen.jpg");
     setFormFeatured(false);
+    setFormMore([]);
   };
 
   const closeForm = () => {
@@ -89,20 +115,37 @@ export function ProductManager() {
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
+    setUploading(true);
     try {
-      setUploading(true);
-      const compressedDataUrl = await compressProductPhoto(file, 640);
-      setFormImage(compressedDataUrl);
+      setFormImage(await uploadProductPhoto(file));
     } catch (err) {
-      alert("Gagal memproses gambar. Pastikan file berupa format gambar (JPG/PNG/WEBP).");
+      alert(err instanceof Error ? err.message : "Gagal mengunggah foto. Pastikan file berupa gambar (JPG/PNG/WEBP).");
     } finally {
       setUploading(false);
     }
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleMoreUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files ?? [])].slice(0, MAX_MORE - formMore.length);
+    e.target.value = "";
+    if (files.length === 0) return;
+
+    setUploading(true);
+    try {
+      const added: Shot[] = [];
+      for (const file of files) added.push({ src: await uploadProductPhoto(file), alt: formName.trim() || "Foto produk" });
+      setFormMore((m) => [...m, ...added]);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal mengunggah foto.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formName.trim()) {
       alert("Nama produk tidak boleh kosong.");
@@ -119,7 +162,7 @@ export function ProductManager() {
       // Slug harus unik: slug kembar akan menimpa produk lain.
       for (let n = 2; products.some((p) => p.slug === slug); n++) slug = `${base}-${n}`;
     }
-    const stock = Number.isFinite(formStock) ? Math.max(0, Math.floor(formStock)) : 0;
+    const stock = typeof formStock === "number" ? Math.max(0, Math.floor(formStock)) : undefined;
 
     const updated: Product = {
       ...(editingProduct || {}),
@@ -130,45 +173,46 @@ export function ProductManager() {
       pack: formPack.trim() || undefined,
       price: typeof formPrice === "number" ? formPrice : undefined,
       wholesalePrice: typeof formWholesale === "number" ? formWholesale : undefined,
+      wholesaleMin: typeof formWholesaleMin === "number" ? formWholesaleMin : undefined,
       stock,
       summary: formSummary.trim(),
       keywords: `${formName} ${formFlavor} ${formCategory}`.toLowerCase(),
       image: formImage,
       imageAlt: formName.trim(),
+      more: formMore.length ? formMore : undefined,
       featured: formFeatured,
     };
 
-    saveProduct(updated);
-    setStockOf(slug, stock);
-    closeForm();
+    setSaving(true);
+    try {
+      await saveProduct(updated, { isNew, stock: stock ?? null });
+      const cost = typeof formCost === "number" ? formCost : null;
+      if (cost !== (costs[slug] ?? null)) {
+        await api(`/api/costs/${slug}`, { method: "PUT", json: { cost } });
+        setCosts((c) => {
+          const next = { ...c };
+          if (cost === null) delete next[slug];
+          else next[slug] = cost;
+          return next;
+        });
+      }
+      closeForm();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menyimpan produk.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div className="pm-container">
       {/* Header Manajemen Produk */}
-      <div className="dash-card-header" style={{ marginBottom: "1rem" }}>
-        <div>
-          <h3>Kelola Foto &amp; Produk Toko</h3>
-          <p className="dash-card-sub">
-            Ganti foto produk langsung dari HP/komputer, edit varian rasa, harga, dan stok barang ({products.length} produk).
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          <button type="button" className="btn btn-red btn-sm" onClick={openNew}>
-            + Tambah Produk Baru
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => {
-              if (confirm("Kembalikan katalog ke setelan default awal Alba Food Market? Semua foto atau editan lokal akan di-reset.")) {
-                resetToDefault();
-              }
-            }}
-          >
-            ↺ Reset Default
-          </button>
-        </div>
+      <div className="pm-head">
+        <h3>{products.length} produk</h3>
+        <button type="button" className="btn btn-red btn-sm" onClick={openNew}>
+          <Icon name="plus" size={15} />
+          Produk baru
+        </button>
       </div>
 
       {/* Filter Kategori & Pencarian */}
@@ -177,7 +221,7 @@ export function ProductManager() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari produk yang ingin diedit..."
+          placeholder="Cari produk"
           className="adm-pos-search"
         />
         <div className="adm-pos-chips">
@@ -215,7 +259,7 @@ export function ProductManager() {
             <div className="pm-card-thumb-wrap" onClick={() => openEdit(p)}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={thumb(p.image, 320)} alt={p.name} className="pm-card-img" />
-              <span className="pm-photo-badge">📸 Ganti Foto</span>
+              <span className="pm-photo-badge">Ganti foto</span>
             </div>
 
             <div className="pm-card-content">
@@ -229,7 +273,7 @@ export function ProductManager() {
                 <strong className="pm-card-price">
                   {p.price ? formatRp(p.price) : "Tanya via WA"}
                 </strong>
-                <span className="pm-card-stock">Stok: {stockOf(p.slug)}</span>
+                <span className="pm-card-stock">{stockOf(p.slug) === undefined ? "Stok: belum diatur" : `Stok: ${stockOf(p.slug)}`}</span>
               </div>
             </div>
 
@@ -239,15 +283,17 @@ export function ProductManager() {
                 className="btn btn-sm pm-edit-btn"
                 onClick={() => openEdit(p)}
               >
-                ✏️ Edit &amp; Ganti Foto
+                Edit &amp; ganti foto
               </button>
               <button
                 type="button"
                 className="link-btn pm-del-btn"
-                onClick={() => {
-                  if (confirm(`Hapus produk "${p.name}" dari katalog website?`)) {
-                    deleteProduct(p.slug);
-                    setStockOf(p.slug, null);
+                onClick={async () => {
+                  if (!confirm(`Hapus produk "${p.name}" dari katalog website?`)) return;
+                  try {
+                    await deleteProduct(p.slug);
+                  } catch (err) {
+                    alert(err instanceof Error ? err.message : "Gagal menghapus produk.");
                   }
                 }}
               >
@@ -275,12 +321,12 @@ export function ProductManager() {
             <form onSubmit={handleSave} className="pm-form">
               {/* Bagian 1: Manajemen Foto */}
               <div className="pm-photo-section">
-                <label className="field-label">Foto Produk:</label>
+                <label className="field-label">Foto</label>
                 <div className="pm-photo-uploader">
                   <div className="pm-photo-preview">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={thumb(formImage, 400)} alt="Preview Foto" />
-                    {uploading && <div className="pm-photo-loading">Mengompres...</div>}
+                    {uploading && <div className="pm-photo-loading">Mengunggah...</div>}
                   </div>
 
                   <div className="pm-photo-controls">
@@ -297,24 +343,22 @@ export function ProductManager() {
                       onClick={() => fileInputRef.current?.click()}
                       disabled={uploading}
                     >
-                      📁 Upload Foto dari HP / Komputer
+                      <Icon name="upload" size={16} />
+                      Unggah foto
                     </button>
 
-                    <label className="field" style={{ margin: "0.6rem 0 0" }}>
-                      <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>Atau masukkan URL / Link Gambar:</span>
+                    <label className="field">
+                      <span>Atau tautan gambar</span>
                       <input
                         type="url"
-                        value={formImage.startsWith("data:") ? "" : formImage}
+                        value={formImage.startsWith("https://") ? formImage : ""}
                         onChange={(e) => setFormImage(e.target.value)}
                         placeholder="https://..."
-                        style={{ fontSize: "0.85rem" }}
                       />
                     </label>
 
                     <div className="pm-preset-row">
-                      <small style={{ color: "var(--muted)", display: "block", marginBottom: "0.25rem" }}>
-                        Pilihan Cepat Foto Bawaan:
-                      </small>
+                      <small>Foto bawaan</small>
                       <div className="pm-preset-chips">
                         {presetPhotos.map((pr) => (
                           <button
@@ -330,23 +374,58 @@ export function ProductManager() {
                     </div>
                   </div>
                 </div>
+
+                <div className="pm-more">
+                  <label className="field-label">
+                    Foto tambahan ({formMore.length}/{MAX_MORE})
+                  </label>
+                  <div className="pm-more-grid">
+                    {formMore.map((s, n) => (
+                      <div key={s.src} className="pm-more-item">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={s.src} alt="" />
+                        <div className="pm-more-actions">
+                          <button
+                            type="button"
+                            title="Jadikan foto utama"
+                            onClick={() => {
+                              setFormMore((m) => m.map((x, i) => (i === n ? { src: formImage, alt: x.alt } : x)));
+                              setFormImage(s.src);
+                            }}
+                          >
+                            ★
+                          </button>
+                          <button type="button" title="Hapus foto" onClick={() => setFormMore((m) => m.filter((_, i) => i !== n))}>
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    {formMore.length < MAX_MORE ? (
+                      <button type="button" className="pm-more-add" onClick={() => moreInputRef.current?.click()} disabled={uploading}>
+                        + Tambah foto
+                      </button>
+                    ) : null}
+                  </div>
+                  <input type="file" ref={moreInputRef} accept="image/*" multiple onChange={handleMoreUpload} style={{ display: "none" }} />
+                </div>
               </div>
 
               {/* Bagian 2: Informasi Detail Produk */}
               <div className="pm-fields-grid">
                 <label className="field">
-                  <span>Nama Produk *</span>
+                  <span>Nama *</span>
                   <input
                     type="text"
                     value={formName}
                     onChange={(e) => setFormName(e.target.value)}
-                    placeholder="Contoh: Sambosa Ayam Krispi"
+                    placeholder="Sambosa Ayam"
                     required
                   />
                 </label>
 
                 <label className="field">
-                  <span>Kategori Produk</span>
+                  <span>Kategori</span>
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value as CategoryId)}
@@ -363,55 +442,91 @@ export function ProductManager() {
                 </label>
 
                 <label className="field">
-                  <span>Varian / Rasa</span>
+                  <span>Rasa</span>
                   <input
                     type="text"
                     value={formFlavor}
                     onChange={(e) => setFormFlavor(e.target.value)}
-                    placeholder="Contoh: Ayam, Daging, Mozarella"
+                    placeholder="Ayam"
                   />
                 </label>
 
                 <label className="field">
-                  <span>Isi Kemasan / Ukuran</span>
+                  <span>Kemasan</span>
                   <input
                     type="text"
                     value={formPack}
                     onChange={(e) => setFormPack(e.target.value)}
-                    placeholder="Contoh: Isi 10, Isi 50, 200 ml"
+                    placeholder="Isi 10"
                   />
                 </label>
 
                 <label className="field">
-                  <span>Harga Satuan (Rp) *</span>
+                  <span>Harga (Rp) *</span>
                   <input
                     type="number"
                     value={formPrice}
                     onChange={(e) => setFormPrice(e.target.value ? Number(e.target.value) : "")}
-                    placeholder="Contoh: 40000"
+                    placeholder="40000"
                     required
                   />
                 </label>
 
                 <label className="field">
-                  <span>Stok Tersedia (Pack)</span>
+                  <span>Harga grosir (Rp)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={formWholesale}
+                    onChange={(e) => setFormWholesale(e.target.value ? Number(e.target.value) : "")}
+                    placeholder="Kosong = tidak ada"
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Minimal grosir (pack)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={formWholesaleMin}
+                    onChange={(e) => setFormWholesaleMin(e.target.value ? Number(e.target.value) : "")}
+                    placeholder="Kosong = dari 1 pack"
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Stok (pack)</span>
                   <input
                     type="number"
                     value={formStock}
-                    onChange={(e) => setFormStock(Number(e.target.value))}
+                    onChange={(e) => setFormStock(e.target.value === "" ? "" : Number(e.target.value))}
                     min={0}
+                    placeholder="Belum diatur"
                   />
+                </label>
+
+                <label className="field">
+                  <span>Modal per pack (Rp)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={formCost}
+                    onChange={(e) => setFormCost(e.target.value === "" ? "" : Number(e.target.value))}
+                    placeholder="Hanya terlihat pemilik"
+                  />
+                  {typeof formCost === "number" && typeof formPrice === "number" ? (
+                    <small>Laba kotor {formatRp(formPrice - formCost)} per pack</small>
+                  ) : null}
                 </label>
               </div>
 
               <label className="field">
-                <span>Deskripsi / Ringkasan Produk</span>
+                <span>Deskripsi</span>
                 <textarea
                   rows={2}
                   value={formSummary}
                   onChange={(e) => setFormSummary(e.target.value)}
-                  placeholder="Keterangan singkat tentang kelezatan dan cara penyajian produk..."
-                  style={{ width: "100%", borderRadius: "12px", padding: "0.6rem" }}
+                  placeholder="Keterangan singkat produk"
                 />
               </label>
 
@@ -421,12 +536,12 @@ export function ProductManager() {
                   checked={formFeatured}
                   onChange={(e) => setFormFeatured(e.target.checked)}
                 />
-                <span>Tampilkan sebagai Produk Unggulan di Showcase Beranda</span>
+                <span>Tampilkan di beranda sebagai unggulan</span>
               </label>
 
               <div className="pm-form-actions">
-                <button type="submit" className="btn btn-red btn-block">
-                  Simpan Perubahan Produk ✓
+                <button type="submit" className="btn btn-red btn-block" disabled={saving || uploading}>
+                  {saving ? "Menyimpan…" : "Simpan perubahan produk"}
                 </button>
                 <button type="button" className="btn btn-block" onClick={closeForm}>
                   Batal

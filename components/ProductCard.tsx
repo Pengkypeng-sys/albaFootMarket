@@ -74,16 +74,18 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
         </div>
         <div className="card-meta-row">
           <span className="card-sold" title="Total produk terjual">
-            🔥 {sold}+ terjual
+            🔥 {sold} terjual
           </span>
-          <span
-            className="card-stock"
-            data-low={isLowStock}
-            data-empty={isOutOfStock}
-            title="Stok tersedia di toko"
-          >
-            {isOutOfStock ? "Habis" : isLowStock ? `Sisa ${stock}!` : `Stok: ${stock}`}
-          </span>
+          {stock !== undefined && (
+            <span
+              className="card-stock"
+              data-low={isLowStock}
+              data-empty={isOutOfStock}
+              title="Stok tersedia di toko"
+            >
+              {isOutOfStock ? "Habis" : isLowStock ? `Sisa ${stock}!` : `Stok: ${stock}`}
+            </span>
+          )}
         </div>
       </div>
       {qty > 0 ? (
@@ -103,7 +105,7 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
             }
           }}
         >
-          {isOutOfStock ? "Stok Habis" : hasVariants ? "Tambah (Pilih Rasa)" : "Tambah"}
+          {isOutOfStock ? "Stok Habis" : hasVariants ? "Pilih Rasa" : "Tambah"}
         </button>
       )}
 

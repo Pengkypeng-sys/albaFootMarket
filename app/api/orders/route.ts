@@ -1,0 +1,131 @@
+import { createHash } from "node:crypto";
+import type { Product } from "@/data/products";
+import { can } from "@/lib/roles";
+import { clientIp, currentUser, fail, guard, ok, readJson, sameOrigin } from "@/lib/server/auth";
+import { logActivity } from "@/lib/server/activity";
+import { ensureCustomer } from "@/lib/server/customers";
+import { getDb } from "@/lib/server/db";
+import { nextDailyId, wibDay } from "@/lib/server/ids";
+import { loadOrders } from "@/lib/server/orders";
+
+export const dynamic = "force-dynamic";
+
+const WINDOW_MS = 10 * 60 * 1000;
+const MAX_PER_IP = 5; // pesanan per alamat IP per 10 menit
+const MAX_WEB_TOTAL = 60; // pesanan dari website per 10 menit, semua pengunjung
+
+/** Daftar pesanan masuk (pemilik, Sales toko, Sales kanvasing). Query `status` opsional. */
+export async function GET(req: Request) {
+  const user = await guard(req, "orders");
+  if (user instanceof Response) return user;
+  const status = new URL(req.url).searchParams.get("status");
+  const db = await getDb();
+  return ok({ orders: await loadOrders(db, status ? "status = ?" : "", status ? [status] : []) });
+}
+
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+/**
+ * Catat pesanan. Publik: dipanggil keranjang saat pembeli menekan kirim ke WhatsApp (harga dari katalog server, bukan
+ * dari browser; dibatasi per IP lewat database). Akun staf dengan izin pesanan melewati pembatasan dan ditandai `staff`.
+ * Body: `{ ref?, name, phone?, mode: "antar"|"ambil", address?, note?, items: [{ slug, qty }], pickupDate?, deposit? }`.
+ */
+export async function POST(req: Request) {
+  if (!sameOrigin(req)) return fail(403, "Asal permintaan tidak valid.");
+
+  const staff = await currentUser();
+  const isStaff = Boolean(staff && can(staff.role, "orders"));
+
+  const body = await readJson(req);
+  if (!body) return fail(400, "Data pesanan tidak valid.");
+  const name = text(body.name, 80);
+  const phone = text(body.phone, 30);
+  const address = text(body.address, 300);
+  const note = text(body.note, 300);
+  const mode = body.mode === "ambil" ? "ambil" : body.mode === "antar" ? "antar" : "";
+  const ref = text(body.ref, 12).toUpperCase();
+  if (name.length < 2) return fail(400, "Nama minimal 2 huruf.");
+  if (!mode) return fail(400, "Pilih antar atau ambil di toko.");
+  if (mode === "antar" && address.length < 5) return fail(400, "Alamat antar belum diisi.");
+  if (phone && !/^[0-9+\-\s()]{5,30}$/.test(phone)) return fail(400, "Nomor HP tidak valid.");
+  if (ref && !/^[A-Z0-9]{6,12}$/.test(ref)) return fail(400, "Kode pesanan tidak valid.");
+  const pickupDate = isStaff ? text(body.pickupDate, 10) : "";
+  if (pickupDate && !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate)) return fail(400, "Tanggal tidak valid.");
+  const deposit = isStaff && typeof body.deposit === "number" && Number.isInteger(body.deposit) && body.deposit >= 0 ? body.deposit : 0;
+
+  if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 50) return fail(400, "Daftar barang kosong atau terlalu panjang.");
+  // Tanpa prototipe: slug "__proto__" atau "constructor" dari klien tidak boleh mengubah/meniru properti bawaan objek.
+  const qtyBySlug: Record<string, number> = Object.create(null);
+  for (const it of body.items) {
+    const line: Record<string, unknown> = it && typeof it === "object" ? it : {};
+    if (typeof line.slug !== "string" || typeof line.qty !== "number" || !Number.isInteger(line.qty) || line.qty < 1 || line.qty > 999) {
+      return fail(400, "Jumlah barang tidak valid.");
+    }
+    qtyBySlug[line.slug] = (qtyBySlug[line.slug] ?? 0) + line.qty;
+  }
+
+  const ip = clientIp(req);
+  const ipHash = createHash("sha256").update(`alba:${ip}`).digest("hex").slice(0, 24);
+
+  const db = await getDb();
+  const tx = await db.transaction("write");
+  try {
+    if (ref) {
+      const dup = (await tx.execute({ sql: "SELECT id FROM orders WHERE ref = ?", args: [ref] })).rows[0];
+      if (dup) {
+        await tx.rollback();
+        if (isStaff) return ok({ order: (await loadOrders(db, "id = ?", [String(dup.id)]))[0] });
+        return fail(409, "Kode pesanan ini sudah dipakai.");
+      }
+    }
+    if (!isStaff) {
+      const since = new Date(Date.now() - WINDOW_MS).toISOString();
+      const mine = Number((await tx.execute({ sql: "SELECT COUNT(*) AS n FROM orders WHERE ip_hash = ? AND at > ?", args: [ipHash, since] })).rows[0].n);
+      const all = Number((await tx.execute({ sql: "SELECT COUNT(*) AS n FROM orders WHERE source = 'web' AND at > ?", args: [since] })).rows[0].n);
+      if (mine >= MAX_PER_IP || all >= MAX_WEB_TOTAL) {
+        await tx.rollback();
+        return fail(429, "Terlalu banyak pesanan. Coba lagi beberapa menit lagi atau pesan langsung lewat WhatsApp.");
+      }
+    }
+
+    const lines: { slug: string; name: string; pack: string | null; qty: number; price: number | null }[] = [];
+    let preorder = false;
+    let totalEst = 0;
+    for (const [slug, qty] of Object.entries(qtyBySlug)) {
+      const p = (await tx.execute({ sql: "SELECT data FROM products WHERE slug = ?", args: [slug] })).rows[0];
+      if (!p) {
+        await tx.rollback();
+        return fail(400, `Produk "${slug}" tidak ada.`);
+      }
+      const product: Product = JSON.parse(String(p.data));
+      if (product.preorder) preorder = true;
+      if (product.price) totalEst += product.price * qty;
+      lines.push({ slug, name: product.name, pack: product.pack ?? null, qty, price: product.price ?? null });
+    }
+
+    const now = new Date();
+    const at = now.toISOString();
+    const id = await nextDailyId(tx, "orders", `PSN-${wibDay(now)}-`);
+    await tx.execute({
+      sql: `INSERT INTO orders (id, ref, at, name, phone, delivery, address, note, status, preorder, pickup_date, deposit, total_est, source, ip_hash, updated_at, updated_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'baru', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [id, ref || null, at, name, phone, mode, mode === "antar" ? address : "", note, preorder ? 1 : 0, pickupDate, deposit, totalEst, isStaff ? "staff" : "web", ipHash, at, isStaff ? staff!.name : ""],
+    });
+    for (const [idx, l] of lines.entries()) {
+      await tx.execute({
+        sql: "INSERT INTO order_items (order_id, idx, slug, name, pack, qty, price) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        args: [id, idx, l.slug, l.name, l.pack, l.qty, l.price],
+      });
+    }
+    // Pembeli otomatis tercatat sebagai pelanggan (dikenali dari nomor HP, bukan nama yang bisa sama).
+    await ensureCustomer(tx, { name, phone, address: mode === "antar" ? address : "" });
+    await tx.commit();
+    if (isStaff && staff) await logActivity(staff, "order_new", `${id} · ${name}`);
+    return ok({ order: (await loadOrders(db, "id = ?", [id]))[0] });
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  } finally {
+    tx.close();
+  }
+}

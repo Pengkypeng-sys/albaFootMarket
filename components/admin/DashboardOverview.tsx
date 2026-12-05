@@ -3,21 +3,28 @@
 import { useMemo } from "react";
 import { formatRp, thumb } from "@/data/products";
 import { useCatalog } from "@/lib/catalog";
-import { dayKey, LOW_STOCK, useSales, type Sale } from "@/lib/sales";
+import { dayKey, LOW_STOCK, owed, useSales, type Sale } from "@/lib/sales";
 import { formatWaktu } from "./Receipt";
+import { Icon } from "./icons";
 
 export function DashboardOverview({
-  sales,
+  sales: allSales,
+  newOrders,
   onOpenReceipt,
   onSwitchTab,
 }: {
   sales: Sale[];
+  /** Jumlah pesanan website berstatus baru; null bila akun tidak punya akses pesanan. */
+  newOrders: number | null;
   onOpenReceipt: (sale: Sale) => void;
-  onSwitchTab: (tab: "products" | "kasir" | "terjual" | "stok") => void;
+  onSwitchTab: (tab: "products" | "kasir" | "terjual" | "stok" | "orders", opts?: { status: "piutang" }) => void;
 }) {
   const { products } = useCatalog();
   const { stockOf } = useSales();
   const priced = useMemo(() => products.filter((p) => p.price), [products]);
+  // Transaksi batal tidak masuk omzet, grafik, maupun peringkat.
+  const sales = useMemo(() => allSales.filter((s) => s.status === "ok"), [allSales]);
+  const owedTotal = useMemo(() => sales.reduce((sum, s) => sum + owed(s), 0), [sales]);
 
   // 1. Perhitungan Omzet & Metrik Utama
   const totalRevenue = useMemo(() => sales.reduce((sum, s) => sum + s.total, 0), [sales]);
@@ -36,12 +43,14 @@ export function DashboardOverview({
 
   // 2. Analisis Stok
   const lowStockItems = useMemo(() => {
-    return priced.filter((p) => stockOf(p.slug) <= LOW_STOCK);
+    return priced.filter((p) => (stockOf(p.slug) ?? Infinity) <= LOW_STOCK);
   }, [priced, stockOf]);
 
   const outOfStockItems = useMemo(() => {
-    return priced.filter((p) => stockOf(p.slug) <= 0);
+    return priced.filter((p) => (stockOf(p.slug) ?? Infinity) <= 0);
   }, [priced, stockOf]);
+
+  const untrackedCount = useMemo(() => priced.filter((p) => stockOf(p.slug) === undefined).length, [priced, stockOf]);
 
   // 3. Tren 7 Hari Terakhir untuk Grafik Batang
   const last7Days = useMemo(() => {
@@ -95,20 +104,6 @@ export function DashboardOverview({
       }
     }
 
-    // Jika belum ada penjualan di sales, buat leaderboard dari baseline katalog
-    if (map.size === 0) {
-      return products
-        .slice(0, 5)
-        .map((p) => ({
-          slug: p.slug,
-          name: p.name,
-          image: p.image,
-          pack: p.pack,
-          qty: p.sold || 100,
-          revenue: (p.sold || 100) * (p.price || 35000),
-        }))
-        .sort((a, b) => b.qty - a.qty);
-    }
 
     return Array.from(map.values())
       .sort((a, b) => b.qty - a.qty)
@@ -119,7 +114,7 @@ export function DashboardOverview({
     return Math.max(...topProducts.map((p) => p.qty), 1);
   }, [topProducts]);
 
-  // 5. Pembayaran Terpopuler
+  // 5. Uang masuk per metode (dari pembayaran yang tercatat, termasuk pelunasan dan DP)
   const paymentStats = useMemo(() => {
     const counts: Record<string, { count: number; total: number }> = {
       Tunai: { count: 0, total: 0 },
@@ -128,124 +123,94 @@ export function DashboardOverview({
     };
 
     for (const s of sales) {
-      const pay = s.pay || "Tunai";
-      if (!counts[pay]) counts[pay] = { count: 0, total: 0 };
-      counts[pay].count += 1;
-      counts[pay].total += s.total;
+      for (const p of s.payments) {
+        counts[p.method] ??= { count: 0, total: 0 };
+        counts[p.method].count += 1;
+        counts[p.method].total += p.amount;
+      }
     }
     return counts;
   }, [sales]);
 
   return (
     <div className="dash-overview">
-      {/* 1. Baris KPI Metric Cards */}
-      <div className="dash-kpi-grid">
-        {/* KPI 1: Total Omzet */}
-        <div className="dash-kpi-card dash-kpi-revenue">
-          <div className="dash-kpi-header">
-            <span className="dash-kpi-icon">💰</span>
-            <span className="dash-kpi-tag">Pendapatan</span>
-          </div>
-          <div className="dash-kpi-body">
-            <strong className="dash-kpi-value">{formatRp(totalRevenue)}</strong>
-            <p className="dash-kpi-sub">
-              <span>Hari ini:</span> <b>{formatRp(todayRevenue)}</b>
-            </p>
-          </div>
+      <div className="ov-band">
+        <div className="ov-metric">
+          <span>Pendapatan</span>
+          <strong>{formatRp(totalRevenue)}</strong>
+          <small>
+            Hari ini <b>{formatRp(todayRevenue)}</b>
+          </small>
         </div>
-
-        {/* KPI 2: Total Transaksi */}
-        <div className="dash-kpi-card dash-kpi-orders">
-          <div className="dash-kpi-header">
-            <span className="dash-kpi-icon">🧾</span>
-            <span className="dash-kpi-tag">Transaksi</span>
-          </div>
-          <div className="dash-kpi-body">
-            <strong className="dash-kpi-value">{sales.length} Pesanan</strong>
-            <p className="dash-kpi-sub">
-              <span>Hari ini:</span> <b>{todaySales.length} transaksi</b>
-            </p>
-          </div>
+        <div className="ov-metric">
+          <span>Transaksi</span>
+          <strong>{sales.length}</strong>
+          <small>
+            Hari ini <b>{todaySales.length}</b>
+          </small>
         </div>
-
-        {/* KPI 3: Total Terjual */}
-        <div className="dash-kpi-card dash-kpi-items">
-          <div className="dash-kpi-header">
-            <span className="dash-kpi-icon">📦</span>
-            <span className="dash-kpi-tag">Produk Terjual</span>
-          </div>
-          <div className="dash-kpi-body">
-            <strong className="dash-kpi-value">{totalItemsSold} Pack</strong>
-            <p className="dash-kpi-sub">
-              <span>Hari ini:</span> <b>{todayItems} pack</b>
-            </p>
-          </div>
-        </div>
-
-        {/* KPI 4: Status Stok & Peringatan */}
-        <div
-          className={`dash-kpi-card dash-kpi-stock ${lowStockItems.length > 0 ? "dash-kpi-warn" : ""}`}
-          onClick={() => onSwitchTab("stok")}
-          style={{ cursor: "pointer" }}
-          title="Klik untuk membuka kelola stok"
-        >
-          <div className="dash-kpi-header">
-            <span className="dash-kpi-icon">⚠️</span>
-            <span className="dash-kpi-tag">Status Stok</span>
-          </div>
-          <div className="dash-kpi-body">
-            <strong className="dash-kpi-value">
-              {lowStockItems.length > 0 ? `${lowStockItems.length} Menipis` : "Stok Aman ✓"}
-            </strong>
-            <p className="dash-kpi-sub">
-              <span>Habis:</span> <b>{outOfStockItems.length} produk</b>
-            </p>
-          </div>
+        <div className="ov-metric">
+          <span>Terjual</span>
+          <strong>{totalItemsSold} pack</strong>
+          <small>
+            Hari ini <b>{todayItems}</b>
+          </small>
         </div>
       </div>
 
-      {/* 2. Peringatan Stok Menipis (Jika Ada) */}
-      {lowStockItems.length > 0 && (
-        <div className="dash-alert-banner">
-          <div className="dash-alert-info">
-            <span className="dash-alert-icon">⚠️</span>
-            <div>
-              <strong>Perhatian: Ada {lowStockItems.length} produk yang stoknya menipis!</strong>
-              <p>
-                {lowStockItems.map((p) => `${p.name} (sisa ${stockOf(p.slug)})`).join(" · ")}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn btn-sm btn-red"
-            onClick={() => onSwitchTab("stok")}
-          >
-            Update Stok Sekarang →
+      <div className="ov-attn">
+        {newOrders !== null ? (
+          <button type="button" data-tone={newOrders > 0 ? "alert" : "ok"} onClick={() => onSwitchTab("orders")}>
+            <span className="ov-attn-icon">
+              <Icon name="inbox" size={20} />
+            </span>
+            <span className="ov-attn-text">
+              <span>Pesanan baru</span>
+              <strong>{newOrders}</strong>
+            </span>
+            <Icon name="arrow" size={16} />
           </button>
-        </div>
-      )}
+        ) : null}
+        <button
+          type="button"
+          data-tone={outOfStockItems.length > 0 ? "alert" : lowStockItems.length > 0 ? "warn" : untrackedCount > 0 ? "" : "ok"}
+          onClick={() => onSwitchTab("stok")}
+        >
+          <span className="ov-attn-icon">
+            <Icon name="box" size={20} />
+          </span>
+          <span className="ov-attn-text">
+            <span>Stok menipis</span>
+            <strong>{lowStockItems.length}</strong>
+            {outOfStockItems.length > 0 ? <small>{outOfStockItems.length} habis</small> : null}
+          </span>
+          <Icon name="arrow" size={16} />
+        </button>
+        <button type="button" data-tone={owedTotal > 0 ? "warn" : "ok"} onClick={() => onSwitchTab("terjual", { status: "piutang" })}>
+          <span className="ov-attn-icon">
+            <Icon name="wallet" size={20} />
+          </span>
+          <span className="ov-attn-text">
+            <span>Piutang</span>
+            <strong>{formatRp(owedTotal)}</strong>
+          </span>
+          <Icon name="arrow" size={16} />
+        </button>
+      </div>
 
-      {/* 3. Baris Grafik Penjualan 7 Hari Terakhir */}
       <div className="dash-card dash-chart-card">
         <div className="dash-card-header">
-          <div>
-            <h3>Grafik Penjualan 7 Hari Terakhir</h3>
-            <p className="dash-card-sub">Perkembangan omset harian toko Alba Food Market</p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => onSwitchTab("kasir")}
-          >
-            + Buka Kasir Baru
+          <h3>Penjualan 7 hari</h3>
+          <button type="button" className="btn btn-sm btn-red" onClick={() => onSwitchTab("kasir")}>
+            <Icon name="plus" size={15} />
+            Kasir
           </button>
         </div>
 
         <div className="dash-chart-container">
           <div className="dash-bars-wrap">
             {last7Days.map((d) => {
-              const heightPct = Math.max(12, Math.round((d.total / maxRevenueInChart) * 100));
+              const heightPct = d.total > 0 ? Math.max(5, Math.round((d.total / maxRevenueInChart) * 100)) : 0;
               const isToday = d.key === todayStr;
               return (
                 <div key={d.key} className="dash-bar-col" data-today={isToday}>
@@ -254,10 +219,7 @@ export function DashboardOverview({
                     <small>{d.count} transaksi</small>
                   </div>
                   <div className="dash-bar-track">
-                    <div
-                      className="dash-bar-fill"
-                      style={{ height: `${heightPct}%` }}
-                    />
+                    <div className="dash-bar-fill" style={{ height: `${heightPct}%` }} />
                   </div>
                   <div className="dash-bar-labels">
                     <span className="dash-bar-day">{d.label}</span>
@@ -270,32 +232,22 @@ export function DashboardOverview({
         </div>
       </div>
 
-      {/* 4. Baris Kolom Ganda: Produk Terlaris & Metode Pembayaran / Transaksi Terakhir */}
       <div className="dash-grid-two">
-        {/* Kolom Kiri: Produk Terlaris */}
         <div className="dash-card">
           <div className="dash-card-header">
-            <div>
-              <h3>Produk Paling Laris</h3>
-              <p className="dash-card-sub">Peringkat produk berdasarkan volume penjualan</p>
-            </div>
-            <button
-              type="button"
-              className="link-btn"
-              onClick={() => onSwitchTab("terjual")}
-            >
-              Lihat Semua →
+            <h3>Terlaris</h3>
+            <button type="button" className="link-btn" onClick={() => onSwitchTab("terjual")}>
+              Semua
             </button>
           </div>
 
           <div className="dash-rank-list">
+            {topProducts.length === 0 ? <p className="adm-empty">Belum ada penjualan.</p> : null}
             {topProducts.map((p, idx) => {
               const pct = Math.round((p.qty / maxSoldQty) * 100);
               return (
                 <div key={p.slug} className="dash-rank-item">
-                  <span className={`dash-rank-badge dash-rank-${idx + 1}`}>
-                    #{idx + 1}
-                  </span>
+                  <span className={`dash-rank-badge dash-rank-${idx + 1}`}>{idx + 1}</span>
                   <div className="dash-rank-img">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={thumb(p.image, 120)} alt={p.name} width={42} height={42} />
@@ -309,8 +261,7 @@ export function DashboardOverview({
                       <div className="dash-rank-bar" style={{ width: `${pct}%` }} />
                     </div>
                     <div className="dash-rank-meta">
-                      <small>{p.pack || "Pack"}</small>
-                      <small className="dash-rank-qty">{p.qty} pack terjual</small>
+                      <small>{p.qty} pack</small>
                     </div>
                   </div>
                 </div>
@@ -319,13 +270,9 @@ export function DashboardOverview({
           </div>
         </div>
 
-        {/* Kolom Kanan: Metode Pembayaran & Transaksi Terbaru */}
         <div className="dash-card">
           <div className="dash-card-header">
-            <div>
-              <h3>Metode Pembayaran</h3>
-              <p className="dash-card-sub">Distribusi transaksi pelanggan</p>
-            </div>
+            <h3>Uang masuk</h3>
           </div>
 
           <div className="dash-pay-grid">
@@ -333,26 +280,19 @@ export function DashboardOverview({
               <div key={method} className="dash-pay-card">
                 <span className="dash-pay-method">{method}</span>
                 <strong className="dash-pay-total">{formatRp(data.total)}</strong>
-                <small className="dash-pay-count">{data.count} transaksi</small>
               </div>
             ))}
           </div>
 
           <div className="dash-recent-header">
-            <h3>Transaksi Terakhir</h3>
-            <button
-              type="button"
-              className="link-btn"
-              onClick={() => onSwitchTab("terjual")}
-            >
-              Laporan Lengkap →
+            <h3>Transaksi terakhir</h3>
+            <button type="button" className="link-btn" onClick={() => onSwitchTab("terjual")}>
+              Semua
             </button>
           </div>
 
           {sales.length === 0 ? (
-            <p className="adm-empty" style={{ padding: "1.5rem 0" }}>
-              Belum ada transaksi. Buka tab <b>Kasir</b> untuk mencatat penjualan pertama!
-            </p>
+            <p className="adm-empty">Belum ada transaksi.</p>
           ) : (
             <ul className="dash-recent-list">
               {sales.slice(0, 4).map((s) => (
@@ -363,66 +303,12 @@ export function DashboardOverview({
                       {formatWaktu(s.at)} · {s.buyer || "Pelanggan"} · {s.pay}
                     </small>
                   </div>
-                  <div className="dash-recent-amount">
-                    <b>{formatRp(s.total)}</b>
-                    <span className="dash-receipt-link">Kuitansi ↗</span>
-                  </div>
+                  <b>{formatRp(s.total)}</b>
                 </li>
               ))}
             </ul>
           )}
         </div>
-      </div>
-
-      {/* 5. Aksi Cepat Dashboard */}
-      <div className="dash-quick-actions">
-        <button
-          type="button"
-          className="dash-action-btn"
-          onClick={() => onSwitchTab("products")}
-        >
-          <span className="dash-action-icon">📸</span>
-          <div>
-            <strong>Kelola Foto &amp; Produk</strong>
-            <small>Ganti foto produk, edit varian rasa &amp; tambah menu baru</small>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className="dash-action-btn"
-          onClick={() => onSwitchTab("kasir")}
-        >
-          <span className="dash-action-icon">🛒</span>
-          <div>
-            <strong>Kasir Transaksi Baru</strong>
-            <small>Input pesanan, pilih pembayaran &amp; cetak kuitansi</small>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className="dash-action-btn"
-          onClick={() => onSwitchTab("stok")}
-        >
-          <span className="dash-action-icon">📦</span>
-          <div>
-            <strong>Kelola Stok Produk</strong>
-            <small>Pantau dan tambah persediaan barang toko</small>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          className="dash-action-btn"
-          onClick={() => onSwitchTab("terjual")}
-        >
-          <span className="dash-action-icon">📊</span>
-          <div>
-            <strong>Laporan &amp; Ekspor CSV</strong>
-            <small>Lihat rekap penjualan dan unduh data transaksi</small>
-          </div>
-        </button>
       </div>
     </div>
   );

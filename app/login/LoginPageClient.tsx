@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { AdminLogin } from "@/components/admin/AdminLogin";
-import { useAdminAuth } from "@/lib/sales";
+import { useAdminAuth } from "@/lib/auth";
 
 export function LoginPageClient() {
   const router = useRouter();

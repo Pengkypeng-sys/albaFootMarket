@@ -2,7 +2,8 @@
 
 import { formatRp } from "@/data/products";
 import { contact } from "@/lib/brand";
-import type { Sale } from "@/lib/sales";
+import { changeOf, owed, type Sale } from "@/lib/sales";
+import { Icon, type IconName } from "./icons";
 
 const fmtDate = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 export const formatWaktu = (iso: string) => `${fmtDate.format(new Date(iso))} WIB`;
@@ -10,56 +11,132 @@ export const formatWaktu = (iso: string) => `${fmtDate.format(new Date(iso))} WI
 /** Teks kuitansi untuk dikirim lewat WhatsApp. */
 export function receiptText(s: Sale): string {
   const rows = s.items.map((i) => `${i.name}${i.pack ? ` (${i.pack})` : ""}\n  ${i.qty} x ${formatRp(i.price)} = ${formatRp(i.qty * i.price)}`);
+  const left = owed(s);
   return [
     `*Kuitansi ${contact.name}*`,
     `No: ${s.id}`,
     formatWaktu(s.at),
-    s.buyer ? `Pembeli: ${s.buyer}` : "",
+    s.buyer ? `Pelanggan: ${s.buyer}` : "",
+    s.status === "batal" ? `*DIBATALKAN*${s.cancelReason ? `: ${s.cancelReason}` : ""}` : "",
     "",
     ...rows,
     "",
+    s.discount > 0 ? `Subtotal: ${formatRp(s.total + s.discount)}\nPotongan: ${formatRp(s.discount)}` : "",
     `*Total: ${formatRp(s.total)}*`,
-    `Bayar: ${s.pay}`,
+    ...s.payments.map((p) => `Dibayar ${formatRp(p.amount)} (${p.method})`),
+    left > 0 ? `*Sisa tagihan: ${formatRp(left)}*` : "",
     s.note ? `Catatan: ${s.note}` : "",
     "",
+    s.by ? `Dilayani oleh ${s.by}` : "",
     "Terima kasih sudah berbelanja.",
   ]
     .filter((l, i, a) => l !== "" || a[i - 1] !== "")
     .join("\n");
 }
 
+function Info({ icon, label, children }: { icon: IconName; label: string; children: React.ReactNode }) {
+  return (
+    <div className="inv-info">
+      <Icon name={icon} size={22} />
+      <div>
+        <small>{label}</small>
+        <b>{children}</b>
+      </div>
+    </div>
+  );
+}
+
 /** Lembar kuitansi + tombol; hanya .receipt yang ikut tercetak. */
 export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) {
+  const left = owed(sale);
+  const change = changeOf(sale);
+  const cancelled = sale.status === "batal";
+  const delivery = sale.delivery === "antar" ? `Diantar${sale.address ? `: ${sale.address}` : ""}` : sale.delivery === "ambil" ? "Ambil di toko" : "";
   return (
     <div className="rc-bg" onClick={onClose} role="presentation">
-      <div className="rc-wrap" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Kuitansi ${sale.id}`}>
-        <article className="receipt">
-          <header>
+      <div className="rc-wrap rc-invoice" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Kuitansi ${sale.id}`}>
+        <article className="receipt inv">
+          <div className="inv-band" aria-hidden="true" />
+          <header className="inv-head">
+            {/* eslint-disable-next-line @next/next/no-img-element -- logo statis kecil; ikut tercetak apa adanya */}
+            <img src="/logo-mark.png" alt="" width={64} height={64} />
             <h2>{contact.name}</h2>
             <p>{contact.addressShort}</p>
             <p>WA {contact.phoneIntl}</p>
           </header>
-          <dl className="rc-meta">
-            <div><dt>No</dt><dd>{sale.id}</dd></div>
-            <div><dt>Waktu</dt><dd>{formatWaktu(sale.at)}</dd></div>
-            {sale.buyer ? <div><dt>Pembeli</dt><dd>{sale.buyer}</dd></div> : null}
-          </dl>
-          <ul className="rc-items">
+
+          <p className="inv-status" data-s={cancelled ? "batal" : left > 0 ? "piutang" : "lunas"}>
+            {cancelled ? "Dibatalkan" : left > 0 ? "Belum lunas" : "Lunas"}
+          </p>
+          {cancelled && sale.cancelReason ? <p className="inv-cancel">Alasan: {sale.cancelReason}</p> : null}
+
+          <section className="inv-card">
+            <Info icon="calendar" label="Dibeli pada">{formatWaktu(sale.at)}</Info>
+            <Info icon="receipt" label="Nomor kuitansi">{sale.id}</Info>
+            {sale.buyer || sale.phone ? (
+              <Info icon="users" label="Pelanggan">
+                {sale.buyer || sale.phone}
+                {sale.buyer && sale.phone ? <span> · {sale.phone}</span> : null}
+              </Info>
+            ) : null}
+            {delivery ? <Info icon="store" label="Pengambilan">{delivery}</Info> : null}
+          </section>
+
+          <ul className="inv-items">
             {sale.items.map((i) => (
               <li key={i.slug}>
+                <em>{i.qty}×</em>
                 <span>
-                  {i.name}
-                  {i.pack ? <small> {i.pack}</small> : null}
+                  <b>{i.name}</b>
+                  <small>{[i.pack, formatRp(i.price)].filter(Boolean).join(" · ")}</small>
                 </span>
-                <span>{i.qty} × {formatRp(i.price)}</span>
-                <b>{formatRp(i.qty * i.price)}</b>
+                <strong>{formatRp(i.qty * i.price)}</strong>
               </li>
             ))}
           </ul>
-          <p className="rc-total"><span>Total</span><b>{formatRp(sale.total)}</b></p>
-          <p className="rc-pay">Bayar: {sale.pay}</p>
-          {sale.note ? <p className="rc-pay">Catatan: {sale.note}</p> : null}
-          <p className="rc-thanks">Terima kasih sudah berbelanja</p>
+
+          <div className="inv-sum">
+            <p><span>Subtotal</span><span>{formatRp(sale.total + sale.discount)}</span></p>
+            {sale.discount > 0 ? <p><span>Potongan</span><span>−{formatRp(sale.discount)}</span></p> : null}
+            <p className="inv-grand"><span>Grand Total</span><span>{formatRp(sale.total)}</span></p>
+          </div>
+
+          {!cancelled ? (
+            <div className="inv-pay" data-owed={left > 0}>
+              <span className="inv-pay-ico"><Icon name={left > 0 ? "alert" : "check"} size={20} /></span>
+              <small>{left > 0 ? "Sisa tagihan" : `Lunas · ${sale.pay}`}</small>
+              <b>{formatRp(left > 0 ? left : sale.total)}</b>
+            </div>
+          ) : null}
+
+          <section className="inv-box">
+            <p><small>Total dibayar</small><b>{formatRp(sale.paid)}</b></p>
+            <p><small>Sisa tagihan</small><b>{formatRp(left)}</b></p>
+            {sale.received > 0 ? (
+              <>
+                <p><small>Uang diterima</small><b>{formatRp(sale.received)}</b></p>
+                <p><small>Kembalian</small><b>{formatRp(change)}</b></p>
+              </>
+            ) : null}
+          </section>
+
+          {sale.payments.length > 1 ? (
+            <ul className="inv-history">
+              {sale.payments.map((p, n) => (
+                <li key={n}>
+                  <span>{p.method}{p.note ? ` · ${p.note}` : ""}</span>
+                  <span>{formatRp(p.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {sale.note ? <p className="inv-note">Catatan: {sale.note}</p> : null}
+          {sale.by ? <p className="inv-by">Dilayani oleh <b>{sale.by}</b></p> : null}
+          <footer className="inv-foot">
+            <b>Terima kasih sudah berbelanja!</b>
+            <span>{contact.name} · {contact.company} © {new Date().getFullYear()}</span>
+          </footer>
         </article>
         <div className="rc-actions">
           <button className="btn btn-red" type="button" onClick={() => window.print()}>

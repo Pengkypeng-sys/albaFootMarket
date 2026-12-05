@@ -152,12 +152,20 @@ export function useCart() {
   return ctx;
 }
 
-export type OrderForm = { name: string; mode: "antar" | "ambil"; address: string; note: string };
+export type OrderForm = { name: string; phone: string; mode: "antar" | "ambil"; address: string; note: string };
 
 const CODE_LABEL = "Kode pesanan (untuk kasir)";
+const REF_LABEL = "No. pesanan web";
+
+/** Kode pendek acak yang dibuat browser pembeli; sama dikirim ke server dan dicantumkan di pesan WhatsApp. */
+export function newOrderRef(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+}
 
 /** Teks pesanan untuk WhatsApp: tiap baris lengkap dengan harga satuan, subtotal, total, dan kode untuk kasir. */
-export function orderMessage(items: CartItem[], form: OrderForm, total: CartApi["total"]): string {
+export function orderMessage(items: CartItem[], form: OrderForm, total: CartApi["total"], ref?: string): string {
   const rows = items.flatMap(({ product: p, qty, subtotal }, i) => {
     const unit = p.price ? ` ${formatRp(p.price)}` : "";
     return [
@@ -173,15 +181,26 @@ export function orderMessage(items: CartItem[], form: OrderForm, total: CartApi[
     `Total: ${formatRp(total.sum)}${total.unpriced ? ` (+ ${total.unpriced} item harga dikonfirmasi)` : ""}`,
     "",
     `Nama: ${form.name || "-"}`,
+    `HP: ${form.phone || "-"}`,
     `Ambil/antar: ${form.mode === "ambil" ? "Ambil di toko" : "Antar"}`,
     ...(form.mode === "antar" ? [`Alamat: ${form.address || "-"}`] : []),
     `Catatan: ${form.note || "-"}`,
     "",
+    ...(ref ? [`${REF_LABEL}: ${ref}`] : []),
     `${CODE_LABEL}: ${items.map((i) => `${i.slug}*${i.qty}`).join(", ")}`,
   ].join("\n");
 }
 
-export type ParsedOrder = { items: CartLine[]; name: string; note: string };
+export type ParsedOrder = {
+  items: CartLine[];
+  name: string;
+  phone: string;
+  mode: "antar" | "ambil" | "";
+  address: string;
+  note: string;
+  /** Kode pesanan web bila pesan memuatnya; dipakai mencocokkan dengan pesanan yang sudah tercatat. */
+  ref: string;
+};
 
 /** Baca pesanan WhatsApp yang dibuat `orderMessage` (dari kode pesanan). Null bila kode tidak ada. */
 export function parseOrderMessage(text: string): ParsedOrder | null {
@@ -192,8 +211,18 @@ export function parseOrderMessage(text: string): ParsedOrder | null {
     const m = part.trim().match(/^([a-z0-9-]+)\*(\d+)$/);
     if (m && Number(m[2]) > 0) items.push({ slug: m[1], qty: Number(m[2]) });
   }
-  const field = (label: string) => text.match(new RegExp(`^${label}:\\s*(.+)$`, "im"))?.[1].trim() ?? "";
-  const name = field("Nama");
-  const note = field("Catatan");
-  return { items, name: name === "-" ? "" : name, note: note === "-" ? "" : note };
+  const field = (label: string) => {
+    const v = text.match(new RegExp(`^${label}:\\s*(.+)$`, "im"))?.[1].trim() ?? "";
+    return v === "-" ? "" : v;
+  };
+  const way = field("Ambil/antar").toLowerCase();
+  return {
+    items,
+    name: field("Nama"),
+    phone: field("HP"),
+    mode: way.startsWith("ambil") ? "ambil" : way.startsWith("antar") ? "antar" : "",
+    address: field("Alamat"),
+    note: field("Catatan"),
+    ref: field(REF_LABEL).toUpperCase(),
+  };
 }

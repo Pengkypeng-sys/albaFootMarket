@@ -1,43 +1,105 @@
 "use client";
 
+import "./admin.css";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { categories, formatRp, thumb, type Product } from "@/data/products";
-import { parseOrderMessage } from "@/lib/cart";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { categories, formatRp, type Product } from "@/data/products";
+import { contact } from "@/lib/brand";
 import { useCatalog } from "@/lib/catalog";
-import { dayKey, LOW_STOCK, saleTotal, useAdminAuth, useSales, type Sale, type SaleItem, type Stock } from "@/lib/sales";
+import { useAdminAuth } from "@/lib/auth";
+import type { Order } from "@/lib/orders";
+import { can, roleLabels, type Perm } from "@/lib/roles";
+import { dayKey, LOW_STOCK, useSales, type Sale, type Stock } from "@/lib/sales";
 import { AdminLogin } from "./AdminLogin";
+import { Icon, type IconName } from "./icons";
 import { DashboardOverview } from "./DashboardOverview";
+import { Kasir, type KasirPrefill } from "./Kasir";
+import { OrdersManager } from "./OrdersManager";
+import { CustomersManager } from "./CustomersManager";
+import { useCustomers } from "./useCustomers";
 import { ProductManager } from "./ProductManager";
+import { SalesView } from "./SalesView";
+import { UsersManager } from "./UsersManager";
+import { ActivityView } from "./ActivityView";
+import { useOrders } from "./useOrders";
+import { StockHistory } from "./StockHistory";
+import { QrisCard } from "./Qris";
+import { PasswordCard } from "./PasswordCard";
 import { formatWaktu, Receipt } from "./Receipt";
 
-type Tab = "overview" | "products" | "kasir" | "terjual" | "stok" | "settings";
+type Tab = "overview" | "orders" | "pelanggan" | "products" | "kasir" | "terjual" | "stok" | "akun" | "aktivitas" | "settings";
 
-const tabs: { id: Tab; label: string; icon: string; badge?: string }[] = [
-  { id: "overview", label: "Ringkasan", icon: "📊" },
-  { id: "products", label: "Produk & Foto", icon: "📸", badge: "Foto" },
-  { id: "kasir", label: "Kasir", icon: "🛒", badge: "POS" },
-  { id: "terjual", label: "Penjualan", icon: "🧾" },
-  { id: "stok", label: "Stok", icon: "📦" },
-  { id: "settings", label: "Pengaturan", icon: "⚙️" },
+/** `needs`: tab tampil bila peran punya salah satu izin; kosong = semua akun. */
+const tabs: { id: Tab; label: string; icon: IconName; needs: Perm[] }[] = [
+  { id: "overview", label: "Ringkasan", icon: "home", needs: ["sales_all"] },
+  { id: "orders", label: "Pesanan", icon: "inbox", needs: ["orders"] },
+  { id: "pelanggan", label: "Pelanggan", icon: "users", needs: ["customers"] },
+  { id: "products", label: "Produk & Foto", icon: "image", needs: ["products"] },
+  { id: "kasir", label: "Kasir", icon: "cart", needs: ["kasir"] },
+  { id: "terjual", label: "Penjualan", icon: "receipt", needs: ["kasir", "sales_all"] },
+  { id: "stok", label: "Stok", icon: "box", needs: ["stock"] },
+  { id: "akun", label: "Akun Staf", icon: "users", needs: ["users"] },
+  { id: "aktivitas", label: "Aktivitas", icon: "pulse", needs: ["activity"] },
+  { id: "settings", label: "Pengaturan", icon: "gear", needs: ["users"] },
 ];
 
-const payments = ["Tunai", "Transfer", "QRIS"];
-
-/** Dashboard pemilik: kasir + kuitansi, ringkasan analytics, daftar terjual, daftar stok. */
+/** Dashboard staf: kasir + kuitansi, ringkasan, daftar terjual, stok, produk, akun. Menu mengikuti peran akun. */
 export function Admin() {
   const auth = useAdminAuth();
-  const { products } = useCatalog();
-  const { sales, stock, ready, stockOf, record, remove, setStockOf } = useSales();
+  const { products, soldMap } = useCatalog();
+  const { sales, stock, ready, stockOf, record, cancel, addPayment, setStockOf, loadSales, clearSales } = useSales();
   const priced = useMemo(() => products.filter((p) => p.price), [products]);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [chosenTab, setChosenTab] = useState<Tab | null>(null);
+  const [salesPreset, setSalesPreset] = useState<{ status: "piutang"; n: number } | null>(null);
   const [shown, setShown] = useState<Sale | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  if (!auth.ready || !ready) return <p className="fine">Memuat…</p>;
-  if (!auth.isAuth) return <AdminLogin />;
+  const role = auth.user?.role;
+  const allowed = useMemo(
+    () => (role ? tabs.filter((t) => t.needs.length === 0 || t.needs.some((p) => can(role, p))) : []),
+    [role],
+  );
+  const canSeeSales = role ? can(role, "kasir") || can(role, "sales_all") : false;
 
-  const currentTab = tabs.find((t) => t.id === tab) || tabs[0];
+  useEffect(() => {
+    if (canSeeSales) loadSales().catch(() => undefined);
+  }, [canSeeSales, loadSales]);
+
+  const canOrders = role ? can(role, "orders") : false;
+  const ordersApi = useOrders(canOrders);
+  const canCustomers = role ? can(role, "customers") : false;
+  const { customers, reload: reloadCustomers } = useCustomers(canCustomers);
+  const [prefill, setPrefill] = useState<KasirPrefill | null>(null);
+  const clearPrefill = useCallback(() => setPrefill(null), []);
+
+  // Tab terakhir bertahan setelah refresh (disimpan di URL hash, bisa juga dibookmark).
+  useEffect(() => {
+    const h = window.location.hash.slice(1);
+    if (tabs.some((t) => t.id === h)) setChosenTab(h as Tab);
+  }, []);
+  const setTab = useCallback((t: Tab) => {
+    setChosenTab(t);
+    window.history.replaceState(null, "", `#${t}`);
+  }, []);
+
+  // Jumlah pesanan baru tampil di judul tab browser, terlihat walau dashboard ada di tab lain.
+  useEffect(() => {
+    if (!canOrders) return;
+    const base = document.title.replace(/^\(\d+\) /, "");
+    document.title = ordersApi.newCount > 0 ? `(${ordersApi.newCount}) ${base}` : base;
+    return () => {
+      document.title = base;
+    };
+  }, [canOrders, ordersApi.newCount]);
+
+  const user = auth.user;
+  if (!auth.ready || !ready) return <p className="fine">Memuat…</p>;
+  if (!user || !role) return <AdminLogin onSuccess={auth.reload} />;
+
+  // Halaman awal sesuai pekerjaan: pemilik ke Ringkasan, kasir/sales ke Kasir, produksi ke Stok.
+  const home: Tab = can(role, "sales_all") ? "overview" : can(role, "kasir") ? "kasir" : can(role, "stock") ? "stok" : "orders";
+  const currentTab = allowed.find((t) => t.id === (chosenTab ?? home)) ?? allowed.find((t) => t.id === home) ?? allowed[0];
+  const tab = currentTab.id;
   const todayDateStr = new Date().toLocaleDateString("id-ID", {
     weekday: "short",
     day: "numeric",
@@ -46,64 +108,67 @@ export function Admin() {
   });
 
   return (
-    <div className="adm-layout">
+    <div className="adm-layout adm-shell">
       {/* Sidebar Navigasi di Sebelah Kiri */}
       <aside className={`adm-sidebar ${mobileNavOpen ? "adm-sidebar-open" : ""}`} aria-label="Menu Dashboard">
         <div className="adm-sidebar-brand">
-          <div className="adm-brand-avatar">🏪</div>
+          <div className="adm-brand-avatar" aria-hidden>
+            {/* eslint-disable-next-line @next/next/no-img-element -- logo statis kecil */}
+            <img src="/logo-mark.png" alt="" width={30} height={30} />
+          </div>
           <div className="adm-brand-meta">
-            <h2 className="adm-brand-title">Alba Market</h2>
+            <h2 className="adm-brand-title">{contact.name}</h2>
             <div className="adm-user-info">
               <span className="adm-user-dot" />
-              <span>Portal Pemilik Toko</span>
+              <span>{user.name === roleLabels[role] ? user.name : `${user.name} · ${roleLabels[role]}`}</span>
             </div>
           </div>
-          <button
-            type="button"
-            className="adm-sidebar-close"
-            onClick={() => setMobileNavOpen(false)}
-            aria-label="Tutup Menu"
-          >
-            ✕
+          <button type="button" className="adm-sidebar-close" onClick={() => setMobileNavOpen(false)} aria-label="Tutup menu">
+            <Icon name="close" size={18} />
           </button>
         </div>
 
         <nav className="adm-sidebar-nav">
-          <div className="adm-sidebar-section-title">NAVIGASI UTAMA</div>
-          {tabs.map((t) => (
+          {allowed.map((t) => (
             <button
               key={t.id}
               type="button"
               className={`adm-side-btn ${tab === t.id ? "adm-side-btn-active" : ""}`}
               onClick={() => {
+                setSalesPreset(null);
                 setTab(t.id);
                 setMobileNavOpen(false);
               }}
             >
-              <span className="adm-side-icon">{t.icon}</span>
+              <span className="adm-side-icon">
+                <Icon name={t.icon} size={20} />
+              </span>
               <span className="adm-side-label">{t.label}</span>
-              {t.badge ? <span className="adm-side-badge">{t.badge}</span> : null}
-              <span className="adm-side-arrow" aria-hidden>›</span>
+              {t.id === "orders" && ordersApi.newCount > 0 ? (
+                <span className="adm-side-badge" data-alert="true">
+                  {ordersApi.newCount}
+                </span>
+              ) : null}
             </button>
           ))}
         </nav>
 
         <div className="adm-sidebar-footer">
-          <div className="adm-sidebar-store-info">
-            <span className="adm-store-version">v2.5 · Sawangan, Depok</span>
-          </div>
           <Link href="/" target="_blank" className="adm-side-foot-link" title="Buka website toko dalam tab baru">
-            <span>↗</span>
-            <span>Buka Website Toko</span>
+            <Icon name="external" size={18} />
+            <span>Buka website toko</span>
           </Link>
           <button
             type="button"
             className="adm-side-logout"
-            onClick={auth.logout}
+            onClick={() => {
+              clearSales();
+              void auth.logout();
+            }}
             title="Keluar dari sesi dashboard"
           >
-            <span>🚪</span>
-            <span>Keluar Akun</span>
+            <Icon name="logout" size={18} />
+            <span>Keluar akun</span>
           </button>
         </div>
       </aside>
@@ -121,34 +186,15 @@ export function Admin() {
       <main className="adm-main-content">
         <header className="adm-content-header">
           <div className="adm-header-left">
-            <button
-              type="button"
-              className="adm-mobile-hamburger"
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="Buka Menu Navigasi"
-            >
-              ☰ <span>Menu</span>
+            <button type="button" className="adm-mobile-hamburger" onClick={() => setMobileNavOpen(true)} aria-label="Buka menu navigasi">
+              <Icon name="menu" size={22} />
             </button>
-            <div>
-              <div className="adm-header-crumb">
-                <span>Alba Market</span>
-                <span className="adm-crumb-sep">/</span>
-                <span>{currentTab.label}</span>
-              </div>
-              <h1 className="adm-header-title">
-                <span className="adm-header-icon">{currentTab.icon}</span>
-                <span>{currentTab.label}</span>
-              </h1>
-            </div>
+            <h1 className="adm-header-title">{currentTab.label}</h1>
           </div>
           <div className="adm-header-right">
             <div className="adm-header-date">
-              <span>📅</span>
+              <Icon name="calendar" size={15} />
               <span>{todayDateStr}</span>
-            </div>
-            <div className="adm-status-chip">
-              <span className="adm-user-dot" />
-              <span>Pemilik Online</span>
             </div>
           </div>
         </header>
@@ -157,32 +203,94 @@ export function Admin() {
           {tab === "overview" ? (
             <DashboardOverview
               sales={sales}
+              newOrders={canOrders ? ordersApi.newCount : null}
               onOpenReceipt={setShown}
-              onSwitchTab={(target) => setTab(target as Tab)}
+              onSwitchTab={(target, opts) => {
+                setSalesPreset(opts?.status ? { status: opts.status, n: Date.now() } : null);
+                setTab(target as Tab);
+              }}
             />
           ) : null}
 
           {tab === "products" ? <ProductManager /> : null}
 
+          {tab === "orders" ? (
+            <OrdersManager
+              orders={ordersApi.orders}
+              error={ordersApi.error}
+              onPatch={ordersApi.patch}
+              onCreate={ordersApi.create}
+              onReload={ordersApi.reload}
+              onProcess={(o: Order) => {
+                setPrefill({ order: o, nonce: Date.now() });
+                setTab("kasir");
+                if (o.status === "baru") void ordersApi.patch(o.id, { status: "diproses" }).catch(() => undefined);
+              }}
+            />
+          ) : null}
+
           {tab === "kasir" ? (
             <Kasir
               priced={priced}
               stockOf={stockOf}
-              onSave={(s) => setShown(record(s))}
-              onQuickOverview={() => setTab("overview")}
+              onSave={async (s) => {
+                setShown(await record(s));
+                if (s.customerId) void reloadCustomers();
+                if (s.orderId) await ordersApi.reload();
+              }}
+              canWholesale={Boolean(role && can(role, "wholesale"))}
+              canDiscount={Boolean(role && can(role, "discount"))}
+              canCredit={Boolean(role && can(role, "credit"))}
+              customers={customers}
+              prefill={prefill}
+              onPrefillDone={clearPrefill}
             />
           ) : null}
 
           {tab === "terjual" ? (
-            <Terjual sales={sales} onOpen={setShown} onRemove={remove} />
+            <SalesView
+              key={salesPreset?.n ?? 0}
+              initialStatus={salesPreset?.status}
+              sales={sales}
+              onOpen={setShown}
+              canCancel={can(role, "sales_cancel")}
+              canPay={can(role, "kasir")}
+              canSeeProfit={can(role, "costs")}
+              onCancel={async (id, reason) => {
+                await cancel(id, reason);
+                await ordersApi.reload();
+              }}
+              onPay={addPayment}
+              who={user.name}
+            />
           ) : null}
 
           {tab === "stok" ? (
-            <Stok priced={priced} stockOf={stockOf} hasOverride={(slug) => slug in stock} sales={sales} onSet={setStockOf} />
+            <Stok
+              priced={priced}
+              stockOf={stockOf}
+              hasOverride={(slug) => slug in stock}
+              soldBy={soldMap}
+              onSet={(slug, qty) => void setStockOf(slug, qty).catch((e: Error) => alert(e.message))}
+            />
           ) : null}
 
+          {tab === "akun" ? <UsersManager selfId={user.id} /> : null}
+
+          {tab === "pelanggan" ? (
+            <CustomersManager
+              customers={customers}
+              onChanged={reloadCustomers}
+              canType={Boolean(role && can(role, "wholesale"))}
+              canDiscount={Boolean(role && can(role, "discount"))}
+              canDelete={Boolean(role && can(role, "sales_all"))}
+            />
+          ) : null}
+
+          {tab === "aktivitas" ? <ActivityView /> : null}
+
           {tab === "settings" ? (
-            <SettingsView auth={auth} sales={sales} stock={stock} />
+            <SettingsView auth={auth} sales={sales} orders={ordersApi.orders} stock={stock} canBackup={can(role, "sales_all")} />
           ) : null}
         </div>
       </main>
@@ -193,414 +301,24 @@ export function Admin() {
   );
 }
 
-/* ---------- 1. KASIR POS ---------- */
-function Kasir({
-  priced,
-  stockOf,
-  onSave,
-  onQuickOverview,
-}: {
-  priced: Product[];
-  stockOf: (slug: string) => number;
-  onSave: (s: { buyer: string; pay: string; note: string; items: SaleItem[] }) => void;
-  onQuickOverview: () => void;
-}) {
-  const [qty, setQty] = useState<Record<string, number>>({});
-  const [buyer, setBuyer] = useState("");
-  const [pay, setPay] = useState(payments[0]);
-  const [note, setNote] = useState("");
-  const [search, setSearch] = useState("");
-  const [activeCat, setActiveCat] = useState("semua");
-  const [orderText, setOrderText] = useState("");
-  const [orderInfo, setOrderInfo] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const filteredPriced = useMemo(() => {
-    return priced.filter((p) => {
-      const matchCat = activeCat === "semua" || p.category === activeCat;
-      const matchQuery =
-        !search ||
-        p.name.toLowerCase().includes(search.toLowerCase()) ||
-        p.summary.toLowerCase().includes(search.toLowerCase());
-      return matchCat && matchQuery;
-    });
-  }, [priced, activeCat, search]);
-
-  const items: SaleItem[] = priced
-    .filter((p) => qty[p.slug] > 0)
-    .map((p) => ({ slug: p.slug, name: p.name, pack: p.pack, qty: qty[p.slug], price: p.price! }));
-  const total = saleTotal(items);
-  const totalItemsCount = items.reduce((a, i) => a + i.qty, 0);
-  const over = items.filter((i) => i.qty > stockOf(i.slug));
-
-  const bump = (p: Product, d: number) =>
-    setQty((m) => ({ ...m, [p.slug]: Math.min(stockOf(p.slug), Math.max(0, (m[p.slug] ?? 0) + d)) }));
-
-  const save = () => {
-    if (over.length) return;
-    onSave({ buyer: buyer.trim(), pay, note: note.trim(), items });
-    setQty({});
-    setBuyer("");
-    setNote("");
-    setOrderText("");
-    setOrderInfo(null);
-  };
-
-  /** Isi keranjang kasir dari teks pesanan WhatsApp pelanggan (kode pesanan di akhir pesan). */
-  const loadOrder = () => {
-    const parsed = parseOrderMessage(orderText);
-    if (!parsed || parsed.items.length === 0) {
-      setOrderInfo({ ok: false, text: "Kode pesanan tidak ditemukan. Tempel seluruh pesan WhatsApp dari pelanggan." });
-      return;
-    }
-    const next: Record<string, number> = {};
-    const skipped: string[] = [];
-    for (const l of parsed.items) {
-      const p = priced.find((x) => x.slug === l.slug);
-      if (!p) skipped.push(`${l.slug} (tidak ada/belum berharga)`);
-      else {
-        const qty = Math.min(l.qty, stockOf(p.slug));
-        if (qty < l.qty) skipped.push(`${p.name} (diminta ${l.qty}, stok ${stockOf(p.slug)})`);
-        if (qty > 0) next[p.slug] = (next[p.slug] ?? 0) + qty;
-      }
-    }
-    setQty(next);
-    setBuyer(parsed.name);
-    setNote(parsed.note ? `Pesanan WhatsApp. ${parsed.note}` : "Pesanan WhatsApp");
-    setOrderInfo({
-      ok: skipped.length === 0,
-      text: skipped.length ? `Dimuat sebagian. Periksa: ${skipped.join("; ")}` : "Pesanan dimuat. Cek lalu simpan transaksi.",
-    });
-  };
-
-  return (
-    <div className="adm-kasir">
-      <div className="adm-pos-catalog">
-        {/* Filter & Pencarian Cepat di Kasir */}
-        <div className="adm-pos-filter-bar">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari produk kasir..."
-            className="adm-pos-search"
-          />
-          <div className="adm-pos-chips">
-            <button
-              type="button"
-              className="chip"
-              data-on={activeCat === "semua"}
-              onClick={() => setActiveCat("semua")}
-            >
-              Semua
-            </button>
-            {categories
-              .filter((c) => c.id !== "semua")
-              .map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="chip"
-                  data-on={activeCat === c.id}
-                  onClick={() => setActiveCat(c.id)}
-                >
-                  {c.label}
-                </button>
-              ))}
-          </div>
-        </div>
-
-        {/* Daftar Produk Kasir */}
-        <ul className="adm-pick">
-          {filteredPriced.map((p) => {
-            const left = stockOf(p.slug);
-            const isSelected = (qty[p.slug] ?? 0) > 0;
-            return (
-              <li key={p.slug} data-cat={p.category} data-on={isSelected}>
-                <div className="adm-pick-img-wrap">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={thumb(p.image, 100)} alt={p.name} width={42} height={42} />
-                </div>
-                <div className="adm-pick-info">
-                  <strong>{p.name}</strong>
-                  <small>
-                    {p.pack ? `${p.pack} · ` : ""}
-                    <b style={{ color: "var(--red)" }}>{formatRp(p.price!)}</b>
-                    <em data-low={left <= LOW_STOCK}> · {left <= 0 ? "stok habis" : `stok ${left}`}</em>
-                  </small>
-                </div>
-                <span className="qty">
-                  <button type="button" aria-label={`Kurangi ${p.name}`} onClick={() => bump(p, -1)}>
-                    −
-                  </button>
-                  <span>{qty[p.slug] ?? 0}</span>
-                  <button
-                    type="button"
-                    aria-label={`Tambah ${p.name}`}
-                    disabled={(qty[p.slug] ?? 0) >= left}
-                    onClick={() => bump(p, 1)}
-                  >
-                    +
-                  </button>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-
-        {/* Tombol Cepat Melayang Bayar di Layar HP */}
-        {totalItemsCount > 0 && (
-          <div className="adm-pos-mobile-bar">
-            <div className="adm-pos-mobile-info">
-              <span className="adm-pos-mobile-badge">{totalItemsCount} item</span>
-              <strong className="adm-pos-mobile-total">{formatRp(total)}</strong>
-            </div>
-            <button
-              type="button"
-              className="btn btn-red adm-pos-mobile-jump"
-              onClick={() => {
-                const el = document.getElementById("adm-pay-section");
-                if (el) el.scrollIntoView({ behavior: "smooth" });
-              }}
-            >
-              Bayar Sekarang ↓
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Sisi Ringkasan Transaksi Pembeli */}
-      <aside className="adm-pay" id="adm-pay-section">
-        <h2>Detail Transaksi</h2>
-        <details className="adm-order-import" open={Boolean(orderInfo)}>
-          <summary>Muat pesanan WhatsApp pelanggan</summary>
-          <textarea
-            rows={4}
-            value={orderText}
-            onChange={(e) => setOrderText(e.target.value)}
-            placeholder="Tempel pesan pesanan dari WhatsApp di sini"
-            aria-label="Teks pesanan WhatsApp"
-          />
-          <button type="button" className="btn btn-sm" disabled={!orderText.trim()} onClick={loadOrder}>
-            Isi kasir dari pesanan
-          </button>
-          {orderInfo ? (
-            <p className="fine" data-ok={orderInfo.ok} role="status">
-              {orderInfo.text}
-            </p>
-          ) : null}
-        </details>
-        <label className="field">
-          Nama pembeli <small>(opsional)</small>
-          <input
-            value={buyer}
-            onChange={(e) => setBuyer(e.target.value)}
-            placeholder="Contoh: Bu Rina"
-            autoComplete="off"
-          />
-        </label>
-
-        <label className="field" style={{ marginBottom: "0.4rem" }}>
-          <span>Metode Pembayaran</span>
-        </label>
-        <div className="adm-seg" role="radiogroup" aria-label="Pembayaran">
-          {payments.map((m) => (
-            <button key={m} type="button" role="radio" aria-checked={pay === m} onClick={() => setPay(m)}>
-              {m}
-            </button>
-          ))}
-        </div>
-
-        <label className="field">
-          Catatan transaksi <small>(opsional)</small>
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Contoh: Pesanan untuk arisan"
-            autoComplete="off"
-          />
-        </label>
-
-        <div className="total">
-          <div>
-            <span>Total Bayar</span>
-            <strong>{formatRp(total)}</strong>
-          </div>
-          <p>{items.length ? `${totalItemsCount} barang dipilih` : "Belum ada produk dipilih"}</p>
-        </div>
-
-        {over.length ? (
-          <p className="adm-warn">
-            ⚠️ Melebihi stok: {over.map((i) => `${i.name} (sisa ${stockOf(i.slug)})`).join(", ")}. Kurangi jumlah atau tambah stok di tab Stok.
-          </p>
-        ) : null}
-
-        <button
-          className="btn btn-red btn-block"
-          type="button"
-          disabled={!items.length || over.length > 0}
-          onClick={save}
-        >
-          Simpan Transaksi &amp; Buat Kuitansi
-        </button>
-      </aside>
-    </div>
-  );
-}
-
-/* ---------- 2. LAPORAN PENJUALAN ---------- */
-function Terjual({
-  sales,
-  onOpen,
-  onRemove,
-}: {
-  sales: Sale[];
-  onOpen: (s: Sale) => void;
-  onRemove: (id: string) => void;
-}) {
-  const [day, setDay] = useState("");
-  const list = useMemo(() => (day ? sales.filter((s) => dayKey(s.at) === day) : sales), [sales, day]);
-
-  const omzet = list.reduce((a, s) => a + s.total, 0);
-  const sold = useMemo(() => {
-    const m = new Map<string, { name: string; qty: number; sum: number }>();
-    for (const s of list)
-      for (const i of s.items) {
-        const cur = m.get(i.slug) ?? { name: i.name, qty: 0, sum: 0 };
-        m.set(i.slug, { name: i.name, qty: cur.qty + i.qty, sum: cur.sum + i.qty * i.price });
-      }
-    return [...m.values()].sort((a, b) => b.qty - a.qty);
-  }, [list]);
-
-  const exportCsv = () => {
-    const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
-    const rows = [["No Kuitansi", "Waktu", "Pembeli", "Metode Bayar", "Produk", "Jumlah", "Harga Satuan", "Subtotal"]];
-    for (const s of list)
-      for (const i of s.items)
-        rows.push([
-          s.id,
-          formatWaktu(s.at),
-          s.buyer || "-",
-          s.pay,
-          i.name,
-          String(i.qty),
-          String(i.price),
-          String(i.qty * i.price),
-        ]);
-    const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv;charset=utf-8;" }));
-    const a = Object.assign(document.createElement("a"), {
-      href: url,
-      download: `laporan-penjualan-alba-${day || "semua"}.csv`,
-    });
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  return (
-    <div className="adm-sold">
-      <div className="adm-stats">
-        <p>
-          <span>Total Omzet</span>
-          <b>{formatRp(omzet)}</b>
-        </p>
-        <p>
-          <span>Transaksi</span>
-          <b>{list.length} pesanan</b>
-        </p>
-        <p>
-          <span>Barang Terjual</span>
-          <b>{sold.reduce((a, r) => a + r.qty, 0)} pack</b>
-        </p>
-      </div>
-
-      <div className="adm-bar">
-        <label className="field" style={{ margin: 0 }}>
-          <span>Filter Tanggal</span>
-          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
-        </label>
-        {day ? (
-          <button className="link-btn" type="button" onClick={() => setDay("")}>
-            Tampilkan Semua
-          </button>
-        ) : null}
-        <button className="btn" type="button" disabled={!list.length} onClick={exportCsv}>
-          📥 Ekspor CSV
-        </button>
-      </div>
-
-      {list.length === 0 ? (
-        <p className="adm-empty">Belum ada penjualan{day ? " pada tanggal ini" : ""}.</p>
-      ) : (
-        <>
-          <div className="dash-card" style={{ marginBottom: "1.5rem" }}>
-            <h3>Rekap Produk Terjual</h3>
-            <ol className="adm-rank">
-              {sold.map((r) => (
-                <li key={r.name}>
-                  <span>{r.name}</span>
-                  <span>{r.qty} terjual</span>
-                  <b>{formatRp(r.sum)}</b>
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          <div className="dash-card">
-            <h3>Daftar Riwayat Transaksi</h3>
-            <ul className="adm-list">
-              {list.map((s) => (
-                <li key={s.id}>
-                  <button type="button" onClick={() => onOpen(s)} title="Buka kuitansi">
-                    <span>
-                      <strong>{s.id}</strong>
-                      <small>
-                        {formatWaktu(s.at)} {s.buyer ? ` · ${s.buyer}` : ""} · {s.pay}
-                      </small>
-                    </span>
-                    <b>{formatRp(s.total)}</b>
-                  </button>
-                  <button
-                    className="link-btn"
-                    type="button"
-                    style={{ color: "var(--red)" }}
-                    onClick={() =>
-                      confirm(`Hapus transaksi ${s.id}? Stok produk akan dikembalikan otomatis.`) &&
-                      onRemove(s.id)
-                    }
-                  >
-                    Hapus
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
 /* ---------- 3. KELOLA STOK ---------- */
 function Stok({
   priced,
   stockOf,
   hasOverride,
-  sales,
+  soldBy,
   onSet,
 }: {
   priced: Product[];
-  stockOf: (slug: string) => number;
+  stockOf: (slug: string) => number | undefined;
   hasOverride: (slug: string) => boolean;
-  sales: Sale[];
+  soldBy: Record<string, number>;
   onSet: (slug: string, qty: number | null) => void;
 }) {
   const [search, setSearch] = useState("");
+  const [history, setHistory] = useState<string | null>(null);
   const [activeCat, setActiveCat] = useState("semua");
-
-  const soldBy = useMemo(() => {
-    const m: Record<string, number> = {};
-    for (const s of sales) for (const i of s.items) m[i.slug] = (m[i.slug] ?? 0) + i.qty;
-    return m;
-  }, [sales]);
+  const [view, setView] = useState<"semua" | "menipis" | "belum">("semua");
 
   const filteredPriced = useMemo(() => {
     return priced.filter((p) => {
@@ -609,34 +327,24 @@ function Stok({
         !search ||
         p.name.toLowerCase().includes(search.toLowerCase()) ||
         p.summary.toLowerCase().includes(search.toLowerCase());
-      return matchCat && matchQuery;
+      const n = stockOf(p.slug);
+      const matchView = view === "semua" || (view === "menipis" ? n !== undefined && n <= LOW_STOCK : n === undefined);
+      return matchCat && matchQuery && matchView;
     });
-  }, [priced, activeCat, search]);
+  }, [priced, activeCat, search, view, stockOf]);
 
-  const low = priced.filter((p) => stockOf(p.slug) <= LOW_STOCK);
+  const low = priced.filter((p) => (stockOf(p.slug) ?? Infinity) <= LOW_STOCK);
+  const untracked = priced.filter((p) => stockOf(p.slug) === undefined);
 
   return (
     <div className="adm-stok">
-      {low.length ? (
-        <div className="dash-alert-banner" style={{ marginBottom: "1.2rem" }}>
-          <div className="dash-alert-info">
-            <span className="dash-alert-icon">⚠️</span>
-            <div>
-              <strong>Ada {low.length} produk dengan stok menipis:</strong>
-              <p>
-                {low.map((p) => `${p.name} (sisa ${stockOf(p.slug)})`).join(" · ")}
-              </p>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       <div className="adm-pos-filter-bar">
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari produk untuk update stok..."
+          placeholder="Cari produk"
           className="adm-pos-search"
         />
         <div className="adm-pos-chips">
@@ -664,6 +372,20 @@ function Stok({
         </div>
       </div>
 
+      <div className="adm-pos-chips adm-chips-wrap" style={{ margin: "0 0 0.8rem" }} role="group" aria-label="Tampilkan stok">
+        {(
+          [
+            ["semua", `Semua (${priced.length})`],
+            ["menipis", `Menipis atau habis (${low.length})`],
+            ["belum", `Belum diatur (${untracked.length})`],
+          ] as const
+        ).map(([v, text]) => (
+          <button key={v} type="button" className="chip" data-on={view === v} onClick={() => setView(v)}>
+            {text}
+          </button>
+        ))}
+      </div>
+
       <ul className="adm-list">
         {filteredPriced.map((p) => {
           const has = hasOverride(p.slug);
@@ -674,27 +396,27 @@ function Stok({
                 <strong>{p.name}</strong>
                 <small>
                   {p.pack ? `${p.pack} · ` : ""}
-                  terjual {(p.sold ?? 0) + (soldBy[p.slug] ?? 0)} pack
+                  terjual {soldBy[p.slug] ?? 0}
                 </small>
               </span>
-              <span className="adm-stk" data-low={n <= LOW_STOCK}>
+              <span className="adm-stk" data-low={n !== undefined && n <= LOW_STOCK}>
                 <button
                   type="button"
                   aria-label={`Kurangi stok ${p.name}`}
-                  onClick={() => onSet(p.slug, Math.max(0, n - 1))}
+                  disabled={n === undefined}
+                  onClick={() => onSet(p.slug, Math.max(0, (n ?? 0) - 1))}
                 >
                   −
                 </button>
-                <input
-                  inputMode="numeric"
-                  aria-label={`Stok ${p.name}`}
+                <StockField
                   value={n}
-                  onChange={(e) => onSet(p.slug, Number(e.target.value.replace(/\D/g, "")))}
+                  label={`Stok ${p.name}`}
+                  onCommit={(q) => onSet(p.slug, q)}
                 />
                 <button
                   type="button"
                   aria-label={`Tambah stok ${p.name}`}
-                  onClick={() => onSet(p.slug, n + 1)}
+                  onClick={() => onSet(p.slug, (n ?? 0) + 1)}
                 >
                   +
                 </button>
@@ -703,20 +425,48 @@ function Stok({
                     className="link-btn"
                     type="button"
                     onClick={() => onSet(p.slug, null)}
-                    title="Kembalikan ke stok awal katalog"
+                    title="Hapus angka stok (tidak dilacak)"
                   >
                     Lepas
                   </button>
                 )}
               </span>
+              <button className="link-btn" type="button" onClick={() => setHistory(p.slug)} title="Lihat siapa yang mengubah stok produk ini">
+                Riwayat
+              </button>
             </li>
           );
         })}
       </ul>
-      <p className="fine" style={{ marginTop: "1rem" }}>
-        💡 Jumlah stok ini langsung tersinkronisasi dan tampil secara real-time pada kartu produk di website.
-      </p>
+      <button className="link-btn" type="button" style={{ justifySelf: "start" }} onClick={() => setHistory("")}>
+        Riwayat semua perubahan stok
+      </button>
+      {history !== null ? <StockHistory slug={history} onClose={() => setHistory(null)} /> : null}
     </div>
+  );
+}
+
+/** Kolom stok yang menyimpan saat selesai diketik, agar riwayat tidak penuh perubahan setengah jadi. */
+function StockField({ value, label, onCommit }: { value: number | undefined; label: string; onCommit: (qty: number | null) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const qty = draft === "" ? null : Number(draft);
+    setDraft(null);
+    if (qty !== (value ?? null)) onCommit(qty);
+  };
+  return (
+    <input
+      inputMode="numeric"
+      aria-label={label}
+      placeholder="—"
+      value={draft ?? value ?? ""}
+      onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+    />
   );
 }
 
@@ -724,32 +474,24 @@ function Stok({
 function SettingsView({
   auth,
   sales,
+  orders,
   stock,
+  canBackup,
 }: {
-  auth: { changePassword: (np: string) => boolean };
+  auth: { user: { id: number } | null; changePassword: (current: string, next: string) => Promise<string | null> };
   sales: Sale[];
+  orders: Order[];
   stock: Stock;
+  canBackup: boolean;
 }) {
-  const [newPass, setNewPass] = useState("");
-  const [feedback, setFeedback] = useState("");
-
-  const handlePasswordSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (auth.changePassword(newPass)) {
-      setFeedback("✓ Password dashboard berhasil diperbarui!");
-      setNewPass("");
-      setTimeout(() => setFeedback(""), 3500);
-    } else {
-      setFeedback("❌ Password minimal harus 4 karakter.");
-    }
-  };
-
   const backupData = () => {
     const data = {
       exportedAt: new Date().toISOString(),
-      store: "Alba Food Market",
+      store: contact.name,
+      company: contact.company,
       totalSales: sales.length,
       sales,
+      orders,
       stock,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -764,54 +506,21 @@ function SettingsView({
 
   return (
     <div className="adm-settings-container">
-      {/* Keamanan Dashboard */}
-      <div className="dash-card">
-        <h3>Keamanan &amp; Kata Sandi Dashboard</h3>
-        <p className="dash-card-sub">
-          Ubah password atau PIN pemilik untuk masuk ke dashboard ini di kemudian hari.
-        </p>
+      {auth.user ? <PasswordCard selfId={auth.user.id} changeOwn={auth.changePassword} /> : null}
 
-        <form onSubmit={handlePasswordSubmit} className="adm-pass-form">
-          <label className="field" style={{ maxWidth: 360 }}>
-            <span>Password Baru (minimal 4 karakter)</span>
-            <input
-              type="text"
-              value={newPass}
-              onChange={(e) => setNewPass(e.target.value)}
-              placeholder="Contoh: alba2026 atau 123456"
-              required
-            />
-          </label>
-          {feedback && (
-            <p
-              className="fine"
-              style={{
-                color: feedback.startsWith("✓") ? "#15803d" : "#dc2626",
-                fontWeight: 700,
-                marginTop: "-0.2rem",
-              }}
-            >
-              {feedback}
-            </p>
-          )}
-          <button type="submit" className="btn btn-red" style={{ alignSelf: "flex-start" }}>
-            Simpan Password Baru
-          </button>
-        </form>
-      </div>
+      <QrisCard />
 
-      {/* Cadangan & Ekspor */}
-      <div className="dash-card" style={{ marginTop: "1.5rem" }}>
-        <h3>Cadangan Data (Backup Data)</h3>
-        <p className="dash-card-sub">
-          Simpan salinan data riwayat penjualan ({sales.length} transaksi) dan stok produk ke dalam berkas cadangan JSON.
-        </p>
-        <div style={{ marginTop: "1rem" }}>
-          <button type="button" className="btn" onClick={backupData}>
-            📥 Unduh Backup Lengkap (.JSON)
-          </button>
+      {canBackup ? (
+        <div className="dash-card">
+          <h3>Cadangan data</h3>
+          <div style={{ marginTop: "1rem" }}>
+            <button type="button" className="btn" onClick={backupData}>
+              <Icon name="download" size={16} />
+              Unduh backup ({sales.length} transaksi)
+            </button>
+          </div>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { CartProvider } from "@/lib/cart";
 import { CatalogProvider } from "@/lib/catalog";
 import { SalesProvider } from "@/lib/sales";
@@ -13,9 +13,11 @@ export const viewport: Viewport = {
   maximumScale: 5,
 };
 
-const font = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+// Font disimpan di repo (variabel, bobot 200-800): next/font/google sesekali gagal saat build karena Google mengirim URL berkas tanpa ekstensi.
+const font = localFont({
+  src: "./fonts/PlusJakartaSans-latin.woff2",
+  weight: "200 800",
+  display: "swap",
   variable: "--font",
 });
 
@@ -24,13 +26,13 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://albafootmarket.verc
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Alba Food Market | Kulit Sambosa, Roti Cane, Kurma di Sawangan Depok",
-    template: "%s | Alba Food Market",
+    default: `${contact.name} | Kulit Sambosa, Roti Cane, Kurma di Sawangan Depok`,
+    template: `%s | ${contact.name}`,
   },
   description:
     "Kulit sambosa, sambosa cokelat, roti cane beku, camilan, kurma, dan bumbu masak di Sawangan, Depok. Senin–Sabtu 09.00–17.00 WIB.",
   openGraph: {
-    title: "Alba Food Market",
+    title: contact.name,
     description: "Fresh, Frozen & Healthy food. Sawangan, Depok.",
     locale: "id_ID",
     type: "website",
@@ -42,6 +44,7 @@ const jsonLd = {
   "@context": "https://schema.org",
   "@type": "FoodEstablishment",
   name: contact.name,
+  legalName: contact.company,
   telephone: contact.phoneIntl,
   address: {
     "@type": "PostalAddress",

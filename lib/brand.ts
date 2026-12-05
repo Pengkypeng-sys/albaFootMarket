@@ -1,10 +1,16 @@
 /**
- * Data usaha Alba Food Market. Sumber: data yang diberikan pemilik.
- * Ubah di sini — semua komponen membaca dari file ini.
+ * Data usaha. Sumber: data yang diberikan pemilik. Ubah di sini; semua komponen membaca dari file ini.
+ *
+ * Tiga nama yang dipakai, jangan dicampur:
+ * - `name`: nama toko ("Alba Food Market"), sama dengan domain, WhatsApp, dan Instagram. Tampil di header, kuitansi,
+ *   judul halaman, dan teks pesanan WhatsApp (format pesan ini dibaca balik oleh Kasir, jadi jangan diubah sembarangan).
+ * - `company`: nama perusahaan pada logo ("Albarokah Selera Utama"). Tampil di footer, kuitansi, dan data terstruktur Google.
+ * - Albafroz: merek produk sendiri (label di kartu produk), bukan nama toko.
  */
 
 export const contact = {
   name: "Alba Food Market",
+  company: "Albarokah Selera Utama",
   tagline: "Your Everyday Food Supplies. Fresh, Frozen & Healthy Food.",
   /** Format wa.me (tanpa +). */
   whatsapp: "628170055121",

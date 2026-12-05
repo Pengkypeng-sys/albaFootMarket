@@ -1,25 +1,72 @@
 # Dashboard `/admin`
 
-Alat pemilik: kasir, kuitansi, daftar terjual, daftar stok. Tidak ada login dan tidak ada server.
+Alat staf toko: pesanan masuk dari website, kasir, kuitansi, daftar penjualan dan piutang, stok dengan riwayat, kelola produk dan foto, akun staf. Login per akun, data tersimpan di database online (Turso), jadi perubahan langsung terlihat oleh semua pembeli dan semua perangkat.
 
 ## Penyimpanan
-- Semua data di `localStorage` perangkat yang membuka halaman ini.
-  - `alba-sales-v1`: daftar transaksi.
-  - `alba-stock-v1`: stok per slug produk.
-- Tidak sinkron antar perangkat. Hapus data browser = data hilang. Ekspor CSV (tab Terjual) untuk cadangan.
-- Halaman `noindex` dan tidak ada di sitemap, tapi **bukan rahasia**: siapa pun yang tahu alamat `/admin` bisa membukanya dan melihat data perangkatnya sendiri (kosong). Data pemilik tidak bocor karena tersimpan di perangkat pemilik.
+
+- Database Turso (libSQL). Dev lokal tanpa `TURSO_DATABASE_URL` memakai file `.data/alba.db` (tidak masuk git).
+- Skema dibuat otomatis saat pertama dipakai. Katalog bawaan dari `data/products.ts` dimasukkan sekali (flag `seeded`); setelah itu sumber katalog adalah database, bukan file kode.
+- Tabel: `products`, `stock`, `stock_log` (riwayat stok), `sales` + `sale_items` + `sale_payments` (pembayaran, DP, pelunasan), `orders` + `order_items` (pesanan website), `product_costs` (modal, privat), `users`, `sessions`, `photos`, `meta`.
+- Database lama dimigrasi otomatis saat server pertama kali menyala (kolom baru ditambahkan, transaksi lama dianggap lunas). Cadangkan file `.data/alba.db` (atau database Turso) sebelum memperbarui versi. Dev server harus dimulai ulang agar migrasi berjalan.
+- Foto unggahan disimpan sebagai BLOB di tabel `photos` dan disajikan lewat `/api/photos/<id>` (cache permanen). Foto dikompres di browser (sisi terpanjang 1000 px, JPEG, maksimal 500 KB).
+- Hanya keranjang pembeli yang masih di `localStorage` perangkat pembeli (`alba-cart-v1`).
+- Cadangan: tab Pengaturan > Unduh Backup (pemilik) berisi transaksi (beserta pembayaran), pesanan, dan stok. Produk, foto, modal, dan riwayat stok belum ikut cadangan JSON; cadangkan database Turso lewat dasbor Turso.
+
+## Akun dan peran
+
+Akun pemilik pertama dibuat dari `ADMIN_USERNAME` / `ADMIN_PASSWORD` (env) saat tabel `users` masih kosong. Tidak ada password bawaan. Setelah login pertama, ganti password di Pengaturan dan hapus `ADMIN_PASSWORD` dari env.
+
+| Peran | Menu | Bisa |
+|---|---|---|
+| Pemilik | semua | semuanya: potongan harga, piutang, batalkan transaksi, modal dan laba, kelola akun, pantau aktivitas semua akun, ganti password akun mana pun |
+| Sales toko (kasir) | Pesanan, Kasir, Penjualan | proses pesanan, catat transaksi tunai/transfer/QRIS, lihat transaksinya sendiri |
+| Sales kanvasing | Pesanan, Kasir, Penjualan | seperti Sales toko, plus harga grosir dan penjualan bayar sebagian/belakangan (piutang) |
+| Produksi | Stok | hanya ubah stok dan lihat riwayat stok |
+
+Izin dipetakan di `lib/roles.ts` dan ditegakkan di server (`lib/server/auth.ts`, `guard`). Menyembunyikan menu hanya kenyamanan; API menolak aksi di luar izin (403).
+
+**Pelanggan** (menu Pelanggan, izin `customers`: pemilik, Sales toko, Sales kanvasing): data nama, HP, alamat, catatan, **jenis** (Umum/Grosir) dan **diskon otomatis (%)**. Menandai grosir butuh izin grosir, mengisi diskon butuh izin diskon (selain itu ditolak 403); hapus hanya pemilik (transaksi lamanya tetap, tidak lagi terhubung). Di Kasir, pilih pelanggan: nama/HP/alamat terisi, pelanggan grosir otomatis dapat harga grosir (walau akun kasirnya tak punya izin grosir), dan diskon pelanggan dihitung dari total belanja; bila ada potongan manual, yang lebih besar dipakai. Perhitungan diulang di server (`POST /api/sales` dengan `customerId`), jadi klien tidak bisa memalsukannya. Setiap pesanan (web maupun dicatat staf) yang punya nomor HP otomatis mendaftarkan pembelinya sebagai pelanggan Umum tanpa diskon; pelanggan dikenali dari **nomor HP** ("0812…" dan "+62 812…" dianggap sama), bukan nama, karena nama bisa sama. Satu nomor satu pelanggan (menambah/mengubah dengan nomor yang sudah dipakai ditolak 409); pelanggan yang sudah ada tidak diubah, hanya alamat yang masih kosong diisi. Pesanan tanpa nomor HP tidak mendaftarkan siapa pun. Di Kasir, pesanan dicocokkan ke pelanggan lewat nomor HP. Jumlah transaksi dan total belanja per pelanggan (kolom `sales.customer_id`) tampil hanya untuk pemilik. Tabel `customers`, API `/api/customers`.
+
+Keamanan:
+- Password di-hash scrypt. Sesi: cookie `httpOnly`, `sameSite=lax`, `secure` di produksi, berlaku 30 hari, token disimpan sebagai hash.
+- Login dibatasi 5 kali salah per 10 menit per IP+username (penghitung di memori proses; pada hosting serverless batas ini hanya mengurangi, tidak menjamin).
+- Permintaan tulis ditolak bila header `Origin` bukan situs sendiri.
+- Ganti atau atur ulang password mencabut sesi lama. Harus selalu ada minimal satu akun pemilik; akun sendiri tidak bisa dihapus.
+- Halaman `/admin` `noindex` dan tidak ada di sitemap.
 
 ## Fitur
-- **Kasir**: pilih produk dan jumlah, nama pembeli (opsional), cara bayar (Tunai/Transfer/QRIS), catatan. Simpan membuat kuitansi bernomor `AFM-YYMMDD-001` (urut per hari, WIB).
-- **Kuitansi**: cetak/PDF (80 mm) atau kirim teks lewat WhatsApp.
-- **Terjual**: omzet, jumlah transaksi, barang terjual, produk terlaris, riwayat, filter tanggal, ekspor CSV. Hapus transaksi mengembalikan stok.
-- **Stok**: "Catat stok" untuk produk yang ingin dilacak. Stok berkurang otomatis saat dijual. Tanda merah bila stok ≤ 5. Produk yang stoknya belum dicatat tidak dibatasi.
-- Hanya produk berharga yang bisa dijual di kasir (produk "Tanya harga" tidak muncul).
+
+- **Pesanan**: pesanan dari keranjang website tercatat otomatis saat pembeli menekan "Kirim pesanan via WhatsApp" (harga dihitung server, bukan dari browser; dibatasi 5 pesanan per IP per 10 menit lewat database). Daftar per status (Baru, Diproses, Siap, Dikirim, Selesai, Batal), filter Pre-order, uang muka (DP), tanggal ambil/kirim, tautan WhatsApp pelanggan. "Proses ke Kasir" memuat pesanan ke Kasir; DP otomatis dihitung sebagai pembayaran sebelumnya; saat transaksi disimpan pesanan menjadi Selesai. Pesan WhatsApp yang tidak masuk otomatis bisa ditempel dan dicatat (kode pesanan yang sama tidak dicatat dua kali). Stok tidak dikunci oleh pesanan; stok baru berkurang saat diproses di Kasir.
+- **Kasir**: pilih produk dan jumlah, nama dan HP pembeli, beli di toko/ambil/antar (dengan alamat), cara bayar (Tunai/Transfer/QRIS), catatan, atau tempel pesan WhatsApp. Tunai: isi uang diterima, kembalian dihitung. Pemilik: potongan harga. Pemilik dan Sales kanvasing: "Dibayar" lebih kecil dari tagihan = piutang (kosong = lunas), dan centang **Harga grosir** (produk yang punya harga grosir dan jumlahnya mencapai minimum grosir). Semua perhitungan dilakukan di server; akun tanpa izin ditolak (403). Simpan membuat kuitansi bernomor `AFM-YYMMDD-001` (urut per hari, WIB). Harga, nama, dan modal diambil dari server. Stok dicek dan dikurangi dalam satu transaksi database; stok kurang ditolak.
+- **Kuitansi**: cetak/PDF (80 mm) atau kirim teks lewat WhatsApp; memuat potongan, tiap pembayaran, uang diterima, kembalian, dan sisa tagihan. Transaksi batal ditandai DIBATALKAN.
+- **Penjualan**: omzet (tanpa transaksi batal), jumlah transaksi, barang terjual, piutang, potongan, uang masuk per metode, rekap produk, riwayat. Filter rentang tanggal, kasir/sales, metode bayar, dan status (lunas/piutang/batal). "Bayar sisa" untuk pelunasan atau cicilan. Pemilik: **Batalkan** transaksi dengan alasan (transaksi tetap tersimpan, stok kembali, omzet tidak menghitungnya; uang yang sudah diterima dikembalikan manual) dan **Laba Kotor** dari modal produk. Ekspor CSV (UTF-8, siap Excel) dan **Laporan Tutup Kasir** yang bisa dicetak (A4). Pemilik melihat semua transaksi; akun lain hanya miliknya.
+- **Stok**: ubah stok per produk (tersimpan saat Enter atau pindah kolom), berkurang otomatis saat dijual, merah bila ≤ 5. **Riwayat stok** mencatat siapa mengubah, kapan, dari berapa ke berapa, dan sebabnya (manual, terjual, batal, form produk). Stok yang belum diatur pemilik (semua produk di awal) tidak dilacak: tidak tampil ke pembeli dan pesanan tidak dibatasi, sampai angkanya diisi. Panduan langkah demi langkah: `PANDUAN-PENGGUNA.md`.
+- **Produk & Foto** (pemilik): tambah/ubah/hapus produk, harga, harga grosir dan minimalnya, stok, **modal per pack** (privat, tidak ada di katalog publik), produk unggulan, satu foto utama dan sampai 7 foto tambahan (jadi galeri di halaman produk; tombol ★ menjadikan foto tambahan sebagai foto utama).
+- **Akun Staf** (pemilik): buat akun, ganti peran, atur ulang password, hapus.
+- **Aktivitas** (pemilik): log tindakan semua akun, tabel `activity_log` (`lib/server/activity.ts`, `GET /api/activity`, izin `activity`). Dicatat setelah tindakan berhasil: masuk dan gagal masuk (hanya untuk username yang ada, dengan IP), transaksi baru, pembayaran lanjutan, pembatalan, ubah stok (hanya bila angkanya berubah), simpan dan hapus produk, ubah modal, pesanan yang dicatat atau diubah staf, buat/ubah/hapus akun, ganti password, ubah QRIS. Password tidak pernah masuk log. Kegagalan mencatat tidak membatalkan tindakannya (hanya muncul di log server). Catatan lebih dari 180 hari dihapus saat ada yang login. Tampilan: kartu per akun (terakhir aktif, tindakan hari ini), penyaring jenis, label merah untuk gagal masuk, pembatalan, hapus produk, dan hapus akun, dikelompokkan per hari WIB.
+- **Ganti password**: hanya pemilik (Pengaturan hanya tampil untuk pemilik). Pemilik mengganti password sendiri (password lama wajib, `POST /api/auth/password`) atau mengatur ulang password akun mana pun tanpa password lama (`PATCH /api/users/[id]`); sesi akun itu dicabut.
+- **Konfirmasi transaksi** (Kasir): tombol Simpan transaksi membuka ringkasan untuk memeriksa barang dan total serta memilih metode bayar. Transfer dan QRIS meminta centang bahwa uang sudah masuk sebelum bisa disimpan. Ini pengaman manusia, bukan verifikasi otomatis.
+- **QRIS toko** (Pengaturan, pemilik): unggah gambar QRIS dari bank atau dompet digital. Di Kasir, saat metode QRIS dipilih, tombol **Tampilkan QR toko** membuka QR besar beserta nominal yang harus dibayar. Ini QRIS statis: pembeli mengetik nominal sendiri, dan pembayaran **tidak terverifikasi otomatis**; kasir memastikan lewat notifikasi di HP. Verifikasi otomatis memerlukan QRIS dinamis dari payment gateway (belum dibuat).
+- **Ringkasan** (pemilik): pendapatan, transaksi, produk terjual, status stok, pesanan website baru, piutang, grafik 7 hari, produk terlaris, uang masuk per metode.
 
 ## Cara uji cepat
-1. Buka `/admin` > Stok > "Catat stok" Sambosa Daging, isi 10.
-2. Kasir: Sambosa Daging ×3, Kulit Sambosa Large ×2 → total **Rp 210.000**.
-3. Simpan → kuitansi `AFM-…-001`, stok Sambosa Daging jadi **7**.
-4. Terjual: omzet Rp 210.000, 1 transaksi, 5 barang. Hapus transaksi → stok kembali **10**.
 
-Terakhir diuji di Chromium headless (390 px dan 1280 px): alur di atas lolos, 0 error konsol, tanpa scroll samping. Cetak ke printer/PDF dan perangkat fisik belum diuji.
+1. `ADMIN_PASSWORD=... npm run dev`, buka `/admin`, login sebagai `pemilik`.
+2. Akun Staf: buat `kasir1` (Sales toko) dan `produksi1` (Produksi).
+3. Produk & Foto: tambah produk, unggah foto utama dan dua foto tambahan, simpan. Buka `/produk/<slug>` di perangkat lain: galeri tampil tanpa login.
+4. Login sebagai `kasir1`: menu Pesanan, Kasir, Penjualan, Pengaturan (tanpa kolom potongan/piutang). Kasir: Sambosa Daging ×2, QRIS, simpan: kuitansi `AFM-…-001`, stok berkurang 2 di halaman publik. Di website, isi keranjang lalu kirim: pesanan muncul di tab Pesanan.
+5. Login sebagai `produksi1`: hanya menu Stok. Ubah stok, cek di halaman publik.
+6. Login sebagai pemilik: Penjualan, batalkan transaksi dengan alasan, stok kembali dan riwayat stok mencatatnya.
+
+Terakhir diuji (19 Nov 2026) di Chromium headless (desktop 1440 px dan HP 390 px, tanpa scroll samping) pada build produksi dan database sementara: 30 pemeriksaan alur UI (login, semua menu, piutang > cicilan, laporan cetak, kasir dengan kembalian, pesanan > kasir, riwayat stok, simpan produk, logout) lulus; sebelumnya 101 skenario API (izin per peran, validasi, balapan, migrasi database lama) lulus. Cetak ke printer fisik dan perangkat fisik belum diuji. Hosting produksi (Turso + Vercel) belum diuji: semua uji memakai file database lokal.
+
+## Batasan yang diketahui
+
+- Foto yang diganti atau dihapus dari produk tetap tersimpan di tabel `photos` (tidak ada pembersihan otomatis).
+- Pembeli melihat perubahan dalam sampai 60 detik atau saat membuka kembali tab (katalog dimuat ulang berkala).
+- Katalog dimuat di browser setelah halaman terbuka; sebelum itu tampil katalog bawaan dari kode. Halaman produk hasil tambahan dashboard dirender saat diminta, tanpa metadata SEO khusus.
+- Piutang dicatat per transaksi (sisa tagihan, cicilan); belum ada tanggal jatuh tempo, pengingat tagihan, harga per pelanggan, atau akun pelanggan. Pesanan lapangan sales kanvasing belum ada.
+- Stok satu angka per produk; belum ada stok terpisah per lokasi (toko, mobil kanvasing) atau perpindahan stok antar lokasi.
+- Batas pesanan per IP dan batas gagal login memakai IP dari header hosting (`x-vercel-forwarded-for`, `x-real-ip`, atau entri terakhir `x-forwarded-for`). Di Vercel ini akurat; di hosting lain pastikan proxy menimpa header tersebut.
+- Login: 8 gagal per IP atau 30 gagal per username dalam 10 menit mengunci sementara (disimpan di database, tabel `login_fails`). Password minimal 8 karakter. Pesanan publik tidak memakai CAPTCHA; pemilik bisa menghapus pesanan palsu dengan status Batal.
+- `/api/catalog` bersifat publik dan memuat harga grosir serta jumlah terjual per produk (label "Grosir" di web memakai data yang sama).

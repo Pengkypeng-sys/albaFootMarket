@@ -45,16 +45,11 @@ export type Product = {
   more?: Shot[];
   /** Jumlah stok tersedia */
   stock?: number;
-  /** Jumlah terjual */
-  sold?: number;
 };
 
-// Foto: Wikimedia Commons, lisensi di public/products/ATRIBUSI.md.
-// TODO: foto kemasan asli per varian (sekarang satu foto per keluarga produk)
-const kulitImg = "/products/kulit-sambosa.jpg";
-const sambosaImg = "/products/sambosa-frozen.jpg";
+// Foto kemasan asli: /products/<slug>.jpg. Foto generik (Wikimedia, lisensi di ATRIBUSI.md) hanya untuk produk yang belum punya foto asli.
+// TODO: foto asli kebab daging, roti canai susu, dan varian lain yang masih pakai foto generik
 const kebabImg = "/products/kebab.jpg";
-const ondeImg = "/products/onde-onde.jpg";
 const canaiImg = "/products/roti-canai.jpg";
 const camilanImg = "/products/camilan.jpg";
 const kurmaImg = "/products/kurma.jpg";
@@ -79,8 +74,6 @@ export const categories: { id: CategoryId | "semua"; label: string }[] = [
 export const products: Product[] = [
   {
     slug: "kulit-sambosa-large",
-    stock: 35,
-    sold: 240,
     name: "Kulit Sambosa Large",
     category: "kulit",
     pack: "Isi 50",
@@ -88,39 +81,33 @@ export const products: Product[] = [
     price: 45000,
     keywords: "kulit sambosa samosa pastry lembaran large besar",
     featured: true,
-    image: kulitImg,
+    image: "/products/kulit-sambosa-large.jpg",
     imageAlt: "Kemasan kulit sambosa",
   },
   {
     slug: "kulit-sambosa-medium",
-    stock: 42,
-    sold: 185,
     name: "Kulit Sambosa Medium",
     category: "kulit",
     pack: "Isi 50",
     summary: "Ukuran medium.",
     price: 37500,
     keywords: "kulit sambosa samosa pastry lembaran medium sedang",
-    image: kulitImg,
+    image: "/products/kulit-sambosa-medium.jpg",
     imageAlt: "Kemasan kulit sambosa",
   },
   {
     slug: "kulit-sambosa-small",
-    stock: 28,
-    sold: 160,
     name: "Kulit Sambosa Small",
     category: "kulit",
     pack: "Isi 50 (2 pack @ 25 lembar)",
     summary: "Ukuran small.",
     price: 35000,
     keywords: "kulit sambosa samosa pastry lembaran small kecil",
-    image: kulitImg,
+    image: "/products/kulit-sambosa-small.jpg",
     imageAlt: "Kemasan kulit sambosa",
   },
   {
     slug: "sambosa-daging",
-    stock: 25,
-    sold: 320,
     name: "Sambosa Daging",
     category: "sambosa",
     pack: "Isi 10",
@@ -129,13 +116,11 @@ export const products: Product[] = [
     price: 40000,
     keywords: "sambosa samosa daging sapi beef frozen beku",
     featured: true,
-    image: sambosaImg,
+    image: "/products/sambosa-daging.jpg",
     imageAlt: "Sambosa frozen dalam kemasan",
   },
   {
     slug: "sambosa-daging-asap",
-    stock: 18,
-    sold: 140,
     name: "Sambosa Daging Asap",
     category: "sambosa",
     pack: "Isi 10",
@@ -143,13 +128,11 @@ export const products: Product[] = [
     summary: "Sambosa frozen isi daging asap.",
     price: 30000,
     keywords: "sambosa samosa daging asap smoked beef frozen beku",
-    image: sambosaImg,
+    image: "/products/sambosa-daging-asap.jpg",
     imageAlt: "Sambosa frozen dalam kemasan",
   },
   {
     slug: "sambosa-ayam",
-    stock: 20,
-    sold: 165,
     name: "Sambosa Ayam",
     category: "sambosa",
     pack: "Isi 10",
@@ -157,13 +140,11 @@ export const products: Product[] = [
     summary: "Sambosa frozen isi ayam.",
     price: 40000,
     keywords: "sambosa samosa ayam chicken frozen beku",
-    image: sambosaImg,
+    image: "/products/sambosa-ayam.jpg",
     imageAlt: "Sambosa frozen dalam kemasan",
   },
   {
     slug: "sambosa-sayur",
-    stock: 15,
-    sold: 95,
     name: "Sambosa Sayur",
     category: "sambosa",
     pack: "Isi 10",
@@ -171,13 +152,11 @@ export const products: Product[] = [
     summary: "Sambosa frozen isi sayur.",
     price: 27500,
     keywords: "sambosa samosa sayur sayuran vegetarian frozen beku",
-    image: sambosaImg,
+    image: "/products/sambosa-sayur.jpg",
     imageAlt: "Sambosa frozen dalam kemasan",
   },
   {
     slug: "sambosa-coklat",
-    stock: 22,
-    sold: 130,
     name: "Sambosa Coklat",
     category: "sambosa",
     pack: "Isi 10",
@@ -185,13 +164,11 @@ export const products: Product[] = [
     summary: "Sambosa frozen isi coklat.",
     price: 30000,
     keywords: "sambosa samosa coklat cokelat chocolate manis frozen beku",
-    image: sambosaImg,
+    image: "/products/sambosa-coklat.jpg",
     imageAlt: "Sambosa frozen dalam kemasan",
   },
   {
     slug: "sambosa-mozarella",
-    stock: 16,
-    sold: 210,
     name: "Sambosa Mozarella",
     category: "sambosa",
     pack: "Isi 10",
@@ -199,13 +176,11 @@ export const products: Product[] = [
     summary: "Sambosa frozen isi mozarella.",
     price: 30000,
     keywords: "sambosa samosa mozarella mozzarella keju cheese frozen beku",
-    image: sambosaImg,
+    image: "/products/sambosa-mozarella.jpg",
     imageAlt: "Sambosa frozen dalam kemasan",
   },
   {
     slug: "kebab-daging",
-    stock: 24,
-    sold: 290,
     name: "Kebab Daging",
     category: "kebab",
     pack: "Isi 6",
@@ -219,8 +194,6 @@ export const products: Product[] = [
   },
   {
     slug: "kebab-daging-mozarella",
-    stock: 18,
-    sold: 220,
     name: "Kebab Daging Mozarella",
     category: "kebab",
     pack: "Isi 6",
@@ -228,13 +201,11 @@ export const products: Product[] = [
     summary: "Kebab frozen isi daging dan mozarella.",
     price: 45000,
     keywords: "kebab daging mozarella mozzarella keju cheese frozen beku",
-    image: kebabImg,
+    image: "/products/kebab-mozarella.jpg",
     imageAlt: "Kebab frozen dalam kemasan",
   },
   {
     slug: "roti-canai-original",
-    stock: 30,
-    sold: 240,
     name: "Roti Canai Original",
     category: "canai",
     pack: "Isi 5",
@@ -243,13 +214,11 @@ export const products: Product[] = [
     price: 30000,
     keywords: "roti canai cane prata paratha original beku frozen sarapan",
     featured: true,
-    image: canaiImg,
+    image: "/products/roti-canai-original.jpg",
     imageAlt: "Roti canai",
   },
   {
     slug: "roti-canai-susu",
-    stock: 25,
-    sold: 180,
     name: "Roti Canai Susu",
     category: "canai",
     pack: "Isi 5",
@@ -262,8 +231,6 @@ export const products: Product[] = [
   },
   {
     slug: "onde-onde",
-    stock: 20,
-    sold: 195,
     name: "Onde-onde Frozen",
     category: "onde",
     pack: "Isi 10",
@@ -272,13 +239,11 @@ export const products: Product[] = [
     price: 25000,
     keywords: "onde onde ondeh kacang hijau ijo wijen frozen beku",
     featured: true,
-    image: ondeImg,
+    image: "/products/onde-onde-asli.jpg",
     imageAlt: "Onde-onde frozen dalam kemasan",
   },
   {
     slug: "teh-rempah-adheni",
-    stock: 14,
-    sold: 85,
     name: "Teh Rempah Adheni Tea",
     category: "minuman",
     pack: "200 ml",
@@ -291,8 +256,6 @@ export const products: Product[] = [
   },
   {
     slug: "susu-kurma",
-    stock: 12,
-    sold: 110,
     name: "Susu Kurma",
     category: "minuman",
     pack: "200 ml",
@@ -305,8 +268,6 @@ export const products: Product[] = [
   },
   {
     slug: "kopi-susu-aren",
-    stock: 15,
-    sold: 95,
     name: "Kopi Susu Aren",
     category: "minuman",
     pack: "200 ml",
@@ -319,8 +280,6 @@ export const products: Product[] = [
   },
   {
     slug: "banana-choco-milk",
-    stock: 10,
-    sold: 75,
     name: "Banana Choco Milk",
     category: "minuman",
     pack: "200 ml",
@@ -333,8 +292,6 @@ export const products: Product[] = [
   },
   {
     slug: "aneka-camilan",
-    stock: 30,
-    sold: 170,
     name: "Aneka Camilan",
     category: "camilan",
     summary: "Camilan gurih untuk teman santai.",
@@ -345,8 +302,6 @@ export const products: Product[] = [
   },
   {
     slug: "kurma",
-    stock: 40,
-    sold: 265,
     name: "Kurma",
     category: "kurma",
     summary: "Kurma manis alami. Cocok untuk berbuka.",
@@ -357,8 +312,6 @@ export const products: Product[] = [
   },
   {
     slug: "bumbu-masak",
-    stock: 25,
-    sold: 145,
     name: "Aneka Bumbu Masak",
     category: "bumbu",
     summary: "Bumbu dan rempah untuk masakan harian.",
@@ -369,8 +322,6 @@ export const products: Product[] = [
   },
   {
     slug: "po-ramadan",
-    stock: 50,
-    sold: 65,
     name: "Pre-order Ramadan",
     category: "po",
     summary: "Pesan lebih awal untuk Ramadan.",
@@ -408,4 +359,10 @@ export function formatRp(n: number) {
     currency: "IDR",
     maximumFractionDigits: 0,
   }).format(n);
+}
+
+/** Harga satuan di kasir: grosir bila diminta, produk punya harga grosir, dan jumlah mencapai minimum grosir. */
+export function unitPrice(p: Product, qty: number, wholesale: boolean) {
+  const w = p.wholesalePrice;
+  return wholesale && w && qty >= (p.wholesaleMin ?? 1) ? w : (p.price ?? 0);
 }

@@ -7,23 +7,25 @@ export function ProductMetaBadges({ slug }: { slug: string }) {
 
   return (
     <div className="detail-meta-badges">
-      <span className="detail-sold-badge" title="Total akumulasi produk terjual">
-        🔥 <b>{sold}+</b> Terjual
+      <span className="detail-sold-badge" title="Total produk terjual">
+        🔥 <b>{sold}</b> Terjual
       </span>
-      <span
-        className="detail-stock-badge"
-        data-low={isLowStock}
-        data-empty={isOutOfStock}
-        title="Status stok real-time di toko"
-      >
-        {isOutOfStock ? (
-          <>❌ <b>Stok Habis</b></>
-        ) : isLowStock ? (
-          <>⚠️ <b>Sisa {stock} pack!</b> (Stok menipis)</>
-        ) : (
-          <>📦 <b>Stok:</b> {stock} pack siap kirim</>
-        )}
-      </span>
+      {stock !== undefined && (
+        <span
+          className="detail-stock-badge"
+          data-low={isLowStock}
+          data-empty={isOutOfStock}
+          title="Status stok real-time di toko"
+        >
+          {isOutOfStock ? (
+            <>❌ <b>Stok Habis</b></>
+          ) : isLowStock ? (
+            <>⚠️ <b>Sisa {stock} pack!</b> (Stok menipis)</>
+          ) : (
+            <>📦 <b>Stok:</b> {stock} pack siap kirim</>
+          )}
+        </span>
+      )}
     </div>
   );
 }

@@ -1,40 +1,88 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { api } from "./api";
 import { useCatalog } from "./catalog";
 
-export type SaleItem = { slug: string; name: string; pack?: string; qty: number; price: number };
+/** `cost` (modal per pack) hanya dikirim server ke akun yang boleh melihat laba. */
+export type SaleItem = { slug: string; name: string; pack?: string; qty: number; price: number; cost?: number };
+export type Payment = { at: string; amount: number; method: string; by: string; note?: string };
+export type Delivery = "" | "antar" | "ambil";
 export type Sale = {
   id: string;
   at: string;
   buyer: string;
+  /** Metode bayar utama; "Piutang" bila belum ada uang masuk saat transaksi. */
   pay: string;
   note: string;
   items: SaleItem[];
+  /** Tagihan setelah potongan (subtotal barang dikurangi `discount`). */
   total: number;
+  discount: number;
+  /** Total uang masuk dari semua pembayaran. */
+  paid: number;
+  /** Uang tunai yang diterima saat transaksi (untuk kembalian); 0 bila bukan tunai. */
+  received: number;
+  phone: string;
+  address: string;
+  delivery: Delivery;
+  status: "ok" | "batal";
+  cancelReason?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+  orderId?: string;
+  payments: Payment[];
+  /** Nama akun yang mencatat transaksi. */
+  by?: string;
 };
 /** Stok yang diatur pemilik per slug. Slug yang tidak ada memakai stok awal produk di katalog. */
 export type Stock = Record<string, number>;
-export type SaleInput = Pick<Sale, "buyer" | "pay" | "note" | "items">;
+export type SaleInput = Pick<Sale, "buyer" | "pay" | "note" | "items"> & {
+  wholesale?: boolean;
+  discount?: number;
+  /** Uang masuk sekarang; kosong = lunas. Kurang dari tagihan = piutang. */
+  paid?: number;
+  received?: number;
+  phone?: string;
+  address?: string;
+  delivery?: Delivery;
+  orderId?: string;
+  /** Pelanggan terdaftar; server menerapkan harga grosir dan diskon miliknya. */
+  customerId?: number;
+};
 
-const SALES_KEY = "alba-sales-v1";
-const STOCK_KEY = "alba-stock-v1";
-export const LOW_STOCK = 5;
+export type StockLogEntry = {
+  id: number;
+  slug: string;
+  at: string;
+  by: string;
+  /** null = stok belum diatur pada saat itu. */
+  before: number | null;
+  after: number | null;
+  /** manual | jual | batal | produk */
+  reason: string;
+  ref: string;
+};
 
-export const DEFAULT_ADMIN_PASS = "alba123";
-export const DEFAULT_ADMIN_PIN = "123456";
-const AUTH_KEY = "alba-auth-session";
-const PASS_KEY = "alba-admin-pass";
-
-function load<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
+/** Sisa tagihan yang belum dibayar; transaksi batal tidak punya tagihan. */
+export const owed = (s: Sale) => (s.status === "ok" ? Math.max(0, s.total - s.paid) : 0);
+/** Kembalian dari pembayaran tunai saat transaksi (DP sebelumnya tidak ikut dihitung). */
+export const changeOf = (s: Sale) => {
+  const first = s.payments.find((p) => p.method !== "DP");
+  return s.received > 0 && first ? Math.max(0, s.received - first.amount) : 0;
+};
+/** Modal barang yang modalnya sudah diisi, dan apakah semua barang punya modal. */
+export function costOf(s: Sale): { cost: number; complete: boolean } {
+  let cost = 0;
+  let complete = true;
+  for (const i of s.items) {
+    if (i.cost === undefined) complete = false;
+    else cost += i.cost * i.qty;
   }
+  return { cost, complete };
 }
+
+export const LOW_STOCK = 5;
 
 /** Tanggal WIB "YYYY-MM-DD", apa pun zona waktu perangkat. */
 export function dayKey(d: Date | string | number): string {
@@ -43,173 +91,125 @@ export function dayKey(d: Date | string | number): string {
 
 export const saleTotal = (items: SaleItem[]) => items.reduce((sum, i) => sum + i.qty * i.price, 0);
 
-/** Nomor kuitansi AFM-YYMMDD-001, urut per hari dan tidak bentrok setelah ada yang dihapus. */
-function nextId(sales: Sale[], now: Date): string {
-  const prefix = `AFM-${dayKey(now).slice(2).replaceAll("-", "")}-`;
-  const last = sales.reduce((max, s) => (s.id.startsWith(prefix) ? Math.max(max, Number(s.id.slice(prefix.length))) : max), 0);
-  return prefix + String(last + 1).padStart(3, "0");
-}
-
 export type ProductMeta = {
-  stock: number;
+  /** undefined = stok belum diatur pemilik (tidak dilacak, tidak ditampilkan ke pembeli). */
+  stock: number | undefined;
   sold: number;
-  /** Batas jumlah yang boleh dibeli; undefined untuk pre-order (tanpa batas stok). */
+  /** Batas jumlah yang boleh dibeli; undefined untuk pre-order atau stok yang belum dilacak. */
   max: number | undefined;
   isLowStock: boolean;
   isOutOfStock: boolean;
 };
 
 type SalesApi = {
+  /** Transaksi yang boleh dilihat akun ini (pemilik: semua; lainnya: miliknya). Kosong sampai `loadSales()`. */
   sales: Sale[];
   /** Stok yang diatur pemilik (tanpa fallback katalog). */
   stock: Stock;
   ready: boolean;
-  stockOf: (slug: string) => number;
+  /** undefined = stok belum diatur (dianggap tidak terbatas). */
+  stockOf: (slug: string) => number | undefined;
   metaOf: (slug: string) => ProductMeta;
-  record: (input: SaleInput) => Sale;
-  remove: (id: string) => void;
-  setStockOf: (slug: string, qty: number | null) => void;
+  loadSales: () => Promise<void>;
+  clearSales: () => void;
+  /** Catat transaksi di server (cek stok dan harga dilakukan di sana). Melempar Error bila ditolak. */
+  record: (input: SaleInput) => Promise<Sale>;
+  /** Batalkan transaksi (pemilik): tetap tercatat dengan alasan, stok kembali. */
+  cancel: (id: string, reason: string) => Promise<void>;
+  /** Catat pelunasan/cicilan untuk transaksi yang masih punya sisa tagihan. */
+  addPayment: (id: string, amount: number, method: string, note?: string) => Promise<void>;
+  /** Atur stok; `null` kembali ke stok awal katalog. */
+  setStockOf: (slug: string, qty: number | null) => Promise<void>;
 };
 
 const SalesContext = createContext<SalesApi | null>(null);
 
 /**
- * Satu-satunya sumber stok dan penjualan. Kasir, tab Stok, kelola produk, kartu toko,
- * dan keranjang membaca state yang sama. Disimpan di localStorage perangkat ini saja.
+ * Stok dan jumlah terjual datang dari katalog server (publik); daftar transaksi hanya dimuat setelah login.
+ * Kasir, tab Stok, kelola produk, kartu toko, dan keranjang membaca state yang sama.
  */
 export function SalesProvider({ children }: { children: ReactNode }) {
-  const { getProduct } = useCatalog();
+  const { getProduct, stockMap, soldMap, ready, refresh, patchStock } = useCatalog();
   const [sales, setSales] = useState<Sale[]>([]);
-  const [stock, setStock] = useState<Stock>({});
-  const [ready, setReady] = useState(false);
+  // Perubahan stok dikirim berurutan agar nilai terakhir yang diketik yang tersimpan.
+  const stockQueue = useRef<Promise<unknown>>(Promise.resolve());
 
-  useEffect(() => {
-    const read = () => {
-      setSales(load<Sale[]>(SALES_KEY, []));
-      setStock(load<Stock>(STOCK_KEY, {}));
-    };
-    read();
-    setReady(true);
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === null || e.key === SALES_KEY || e.key === STOCK_KEY) read();
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+  const loadSales = useCallback(async () => {
+    setSales((await api<{ sales: Sale[] }>("/api/sales")).sales);
   }, []);
 
-  useEffect(() => {
-    if (ready) localStorage.setItem(SALES_KEY, JSON.stringify(sales));
-  }, [sales, ready]);
-
-  useEffect(() => {
-    if (ready) localStorage.setItem(STOCK_KEY, JSON.stringify(stock));
-  }, [stock, ready]);
-
-  const api = useMemo<SalesApi>(() => {
-    const baseStock = (slug: string) => getProduct(slug)?.stock ?? 0;
-    const stockOf = (slug: string) => stock[slug] ?? baseStock(slug);
-
-    const soldBy: Record<string, number> = {};
-    for (const s of sales) for (const i of s.items) soldBy[i.slug] = (soldBy[i.slug] ?? 0) + i.qty;
+  const value = useMemo<SalesApi>(() => {
+    const stockOf = (slug: string) => stockMap[slug] ?? getProduct(slug)?.stock;
 
     return {
       sales,
-      stock,
+      stock: stockMap,
       ready,
       stockOf,
       metaOf(slug) {
         const left = stockOf(slug);
         const preorder = getProduct(slug)?.preorder ?? false;
+        const tracked = left !== undefined && !preorder;
         return {
           stock: left,
-          sold: (getProduct(slug)?.sold ?? 0) + (soldBy[slug] ?? 0),
-          max: preorder ? undefined : left,
-          isLowStock: !preorder && left > 0 && left <= LOW_STOCK,
-          isOutOfStock: !preorder && left <= 0,
+          sold: soldMap[slug] ?? 0,
+          max: tracked ? left : undefined,
+          isLowStock: tracked && left > 0 && left <= LOW_STOCK,
+          isOutOfStock: tracked && left <= 0,
         };
       },
-      /** Simpan transaksi dan kurangi stok semua produk di dalamnya. */
-      record(input) {
-        const now = new Date();
-        const sale: Sale = { ...input, id: nextId(sales, now), at: now.toISOString(), total: saleTotal(input.items) };
-        setSales((s) => [sale, ...s]);
-        setStock((st) => {
-          const next = { ...st };
-          for (const i of input.items) next[i.slug] = Math.max(0, (st[i.slug] ?? baseStock(i.slug)) - i.qty);
-          return next;
+      loadSales,
+      clearSales: () => setSales([]),
+      async record(input) {
+        const { sale } = await api<{ sale: Sale }>("/api/sales", {
+          method: "POST",
+          json: {
+            buyer: input.buyer,
+            pay: input.pay,
+            note: input.note,
+            wholesale: input.wholesale === true,
+            discount: input.discount,
+            paid: input.paid,
+            received: input.received,
+            phone: input.phone,
+            address: input.address,
+            delivery: input.delivery,
+            orderId: input.orderId,
+            items: input.items.map((i) => ({ slug: i.slug, qty: i.qty })),
+          },
         });
+        setSales((s) => [sale, ...s]);
+        await refresh();
         return sale;
       },
-      /** Hapus transaksi dan kembalikan stoknya. */
-      remove(id) {
-        const sale = sales.find((s) => s.id === id);
-        if (!sale) return;
-        setSales((s) => s.filter((x) => x.id !== id));
-        setStock((st) => {
-          const next = { ...st };
-          for (const i of sale.items) next[i.slug] = (st[i.slug] ?? baseStock(i.slug)) + i.qty;
-          return next;
-        });
+      async cancel(id, reason) {
+        await api(`/api/sales/${encodeURIComponent(id)}/cancel`, { method: "POST", json: { reason } });
+        await Promise.all([loadSales(), refresh()]);
       },
-      /** Atur stok; `null` menghapus pengaturan (kembali ke stok awal katalog). */
-      setStockOf(slug, qty) {
-        setStock((st) => {
-          const next = { ...st };
-          if (qty === null) delete next[slug];
-          else next[slug] = Math.max(0, Math.floor(qty));
-          return next;
-        });
+      async addPayment(id, amount, method, note) {
+        await api(`/api/sales/${encodeURIComponent(id)}/payments`, { method: "POST", json: { amount, method, note } });
+        await loadSales();
+      },
+      async setStockOf(slug, qty) {
+        const next = qty === null ? null : Math.max(0, Math.floor(qty));
+        patchStock(slug, next);
+        const save = stockQueue.current.then(() => api(`/api/stock/${slug}`, { method: "PUT", json: { qty: next } }));
+        stockQueue.current = save.catch(() => undefined);
+        try {
+          await save;
+        } catch (err) {
+          await refresh();
+          throw err;
+        }
       },
     };
-  }, [sales, stock, ready, getProduct]);
+  }, [sales, stockMap, soldMap, ready, getProduct, refresh, patchStock, loadSales]);
 
-  return <SalesContext.Provider value={api}>{children}</SalesContext.Provider>;
+  return <SalesContext.Provider value={value}>{children}</SalesContext.Provider>;
 }
 
 export function useSales() {
   const ctx = useContext(SalesContext);
   if (!ctx) throw new Error("useSales di luar SalesProvider");
   return ctx;
-}
-
-/** Hook autentikasi login pemilik toko untuk Dashboard */
-export function useAdminAuth() {
-  const [isAuth, setIsAuth] = useState(false);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    const session = localStorage.getItem(AUTH_KEY);
-    setIsAuth(session === "logged_in");
-    setReady(true);
-  }, []);
-
-  const login = useCallback((passInput: string) => {
-    const customPass = localStorage.getItem(PASS_KEY);
-    const valid =
-      passInput.trim() === DEFAULT_ADMIN_PASS ||
-      passInput.trim() === DEFAULT_ADMIN_PIN ||
-      (customPass && passInput.trim() === customPass);
-
-    if (valid) {
-      localStorage.setItem(AUTH_KEY, "logged_in");
-      setIsAuth(true);
-      return true;
-    }
-    return false;
-  }, []);
-
-  const logout = useCallback(() => {
-    localStorage.removeItem(AUTH_KEY);
-    setIsAuth(false);
-  }, []);
-
-  const changePassword = useCallback((newPass: string) => {
-    if (newPass.trim().length >= 4) {
-      localStorage.setItem(PASS_KEY, newPass.trim());
-      return true;
-    }
-    return false;
-  }, []);
-
-  return { isAuth, ready, login, logout, changePassword };
 }

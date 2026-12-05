@@ -29,8 +29,8 @@ Tabel di bawah ini membandingkan nilai komersial wajar di pasar agensi digital d
 | **2** | **Katalog Produk, Varian, & Keranjang WA** | - Modal Pop-up Pilihan Varian (Rasa & Ukuran Pack).<br>- Slide-over Cart Drawer dengan header sticky.<br>- Validasi batas stok otomatis pada keranjang.<br>- Integrasi Otomatis WhatsApp Order Builder (Format teks pesanan rapi beserta kalkulasi total rupiah). | Rp 2.200.000 | **Rp 1.100.000** |
 | **3** | **Sistem Kasir Toko Fisik (POS Terminal)** | - Antarmuka kasir cepat pencarian nama & filter kategori.<br>- Stepper tombol sentuh kuantitas (diameter 34px-36px).<br>- Bilah Melayang (*Floating Checkout Bar*) khusus layar HP.<br>- Pilihan metode pembayaran: Tunai, Transfer Bank, QRIS.<br>- Generator Kuitansi Nota Kasir Otomatis (Format thermal 80mm).<br>- Tombol cetak printer kasir & bagikan kuitansi via WA. | Rp 2.800.000 | **Rp 1.300.000** |
 | **4** | **Dashboard Analitik & Sidebar Mandiri** | - Tata letak standalone (terisolasi dari web konsumen).<br>- Sidebar navigasi vertikal kiri + Drawer drawer mobile.<br>- 4 Kartu KPI Finansial: Omset, Pesanan, Terjual, Low Stock.<br>- Grafik Batang Penjualan 7 Hari Terakhir otomatis.<br>- Leaderboard Produk Paling Laris (Medali #1, #2, #3).<br>- Distribusi persentase metode pembayaran (Tunai/TF/QRIS). | Rp 2.500.000 | **Rp 1.000.000** |
-| **5** | **Manajemen Foto Produk & Stok Real-Time** | - Upload foto produk langsung dari kamera HP/laptop.<br>- Mesin kompresi WebP client-side otomatis (< 150 KB).<br>- Edit varian rasa, harga ecer, harga grosir, status unggulan.<br>- Banner peringatan otomatis jika stok < 5 pack.<br>- Tombol penyesuaian stok instan yang sinkron ke web belanja. | Rp 1.800.000 | **Rp 700.000** |
-| **6** | **Pelaporan Keuangan & Infrastruktur Cloud** | - Filter tanggal laporan penjualan harian.<br>- Tombol Ekspor CSV/Excel satu kali klik.<br>- Modul keamanan PIN/Password pemilik & Cadangan JSON.<br>- Setup Cloud Vercel Server, Keamanan SSL HTTPS.<br>- Schema.org Google Search Local Business SEO Depok. | Rp 1.500.000 | **Rp 500.000** |
+| **5** | **Manajemen Foto Produk & Stok** | - Upload foto produk langsung dari kamera HP/laptop.<br>- Kompresi otomatis di browser (JPEG, sisi terpanjang 1000 px, maks. 500 KB).<br>- Edit varian rasa, harga ecer, harga grosir, status unggulan.<br>- Satu foto utama dan sampai 7 foto tambahan per produk.<br>- Penanda stok menipis (5 pack atau kurang).<br>- Perubahan stok tampil ke pembeli dalam sekitar 1 menit. | Rp 1.800.000 | **Rp 700.000** |
+| **6** | **Pelaporan Keuangan & Infrastruktur Cloud** | - Filter tanggal laporan penjualan harian.<br>- Tombol Ekspor CSV/Excel satu kali klik.<br>- Login per akun dengan password, ganti password sendiri, dan Cadangan JSON (transaksi dan stok).<br>- Setup Cloud Vercel Server, Keamanan SSL HTTPS.<br>- Schema.org Google Search Local Business SEO Depok. | Rp 1.500.000 | **Rp 500.000** |
 | **TOTAL** | **NILAI INVESTASI PENUH** | **Platform Komersial Lengkap Siap Pakai** | **Rp 14.300.000** | **Rp 6.000.000** |
 
 > [!NOTE]  
@@ -46,12 +46,12 @@ Investasi Rp 6.000.000 ini dirancang agar kembali modal (*break-even*) dalam wak
 flowchart LR
     A["Investasi Rp 6.000.000"] --> B["Bebas Biaya Sewa Kasir POS (-Rp 3.000.000 / thn)"]
     A --> C["Bebas Komisi Marketplace 10% (-Rp 6.000.000 / thn)"]
-    A --> D["Bebas Biaya Database Server Cloud (-Rp 2.400.000 / thn)"]
+    A --> D["Database cloud paket gratis (hemat hingga Rp 2.400.000 / thn)"]
     B & C & D --> E["Total Penghematan Toko: > Rp 11.400.000 / Tahun!"]
 ```
 
 1. **Hemat Biaya Sewa Aplikasi Kasir Bulanan**:  
-   Aplikasi kasir seperti Moka POS atau Pawoon mengenakan biaya Rp 250.000/bulan = **Rp 3.000.000/tahun**. Sistem ini sudah memiliki kasir built-in tanpa bayar langganan selamanya.
+   Aplikasi kasir seperti Moka POS atau Pawoon mengenakan biaya Rp 250.000/bulan = **Rp 3.000.000/tahun**. Sistem ini sudah memiliki kasir built-in tanpa biaya langganan aplikasi.
 2. **Hemat Biaya Komisi Marketplace**:  
    Penjualan online via marketplace memotong 5% – 15% komisi. Dengan rata-rata omzet online Rp 5.000.000/bulan, toko menghemat potongan komisi sebesar **Rp 300.000 – Rp 500.000/bulan (Rp 3,6 – 6 Juta/tahun)**.
 3. **Waktu Balik Modal (*Payback Period*)**:  
@@ -66,6 +66,13 @@ Dalam paket Rp 6.000.000 ini sudah mencakup jaminan keamanan dan kenyamanan toko
 * **Pelatihan Penggunaan Sistem (*Training*)**: 1 sesi pendampingan operasional untuk kasir dan pemilik toko hingga dapat melayani transaksi dan mengelola stok secara mandiri.
 * **Panduan Pengoperasian (*User Manual*)**: Dokumen petunjuk singkat cara ganti foto, ubah harga, input kasir, dan download laporan Excel.
 * **Opsi Perpanjangan Tahun Berikutnya (Opsional)**: Biaya sewa domain kustom (.com/.id) dan pemeliharaan teknis ringan sebesar **Rp 350.000 – Rp 500.000 per tahun** (mulai dibayarkan pada tahun ke-2).
+
+**Di luar paket (dikerjakan dan dihitung terpisah):**
+* Portal B2B/reseller lengkap: akun per pelanggan, faktur, harga bertingkat otomatis, jatuh tempo dan pengingat tagihan. Yang ada: harga grosir per produk, piutang dan pelunasan per transaksi, dan pemesanan lewat website/WhatsApp.
+* Payment gateway di website (kartu/QRIS otomatis). Pembeli online memesan lewat WhatsApp; kasir toko mencatat Tunai, Transfer, atau QRIS secara manual.
+* Fitur lanjutan peran Sales kanvasing: pesanan lapangan, harga per pelanggan, stok terpisah per lokasi (toko, mobil), perpindahan stok antar lokasi (yang ada: harga grosir dan piutang di kasir).
+* Biaya hosting/database bila kuota paket gratis terlampaui.
+* Foto produk asli dan data harga final: diisi pemilik lewat dashboard setelah domain `.com` aktif.
 
 ---
 
@@ -102,6 +109,6 @@ Berikut draf pesan singkat yang profesional untuk Anda kirimkan langsung kepada 
 > *2. Kasir POS toko fisik untuk transaksi di tempat + cetak kuitansi struk kasir & kirim nota WA.*  
 > *3. Dashboard Pemilik Toko untuk pantau omset harian, grafik 7 hari, dan download laporan Excel.*  
 > *4. Fitur ganti foto produk & kelola stok langsung dari HP.*  
-> *5. Bebas biaya sewa aplikasi bulanan selamanya.*  
+> *5. Tanpa biaya langganan aplikasi bulanan (hanya domain tahunan).*  
 >  
 > *Rincian detail anggaran, alur kerja, dan proposal resminya sudah kami siapkan. Kapan ada waktu luang untuk kami demokan sistemnya secara langsung? Terima kasih."*

@@ -94,10 +94,12 @@ export function VariantModal({
               {selectedProduct.pack && <span className="pack">{selectedProduct.pack}</span>}
             </div>
             <div className="card-meta-row" style={{ marginTop: "0.2rem" }}>
-              <span className="card-sold">🔥 {sold}+ terjual</span>
-              <span className="card-stock" data-low={isLowStock} data-empty={isOutOfStock}>
-                {isOutOfStock ? "Habis" : isLowStock ? `Sisa ${stock}!` : `Stok: ${stock}`}
-              </span>
+              <span className="card-sold">🔥 {sold} terjual</span>
+              {stock !== undefined && (
+                <span className="card-stock" data-low={isLowStock} data-empty={isOutOfStock}>
+                  {isOutOfStock ? "Habis" : isLowStock ? `Sisa ${stock}!` : `Stok: ${stock}`}
+                </span>
+              )}
             </div>
           </div>
         </div>
