@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { formatRp } from "@/data/products";
 import { api } from "@/lib/api";
 import { customerTypeLabels, phoneKey, type Customer, type CustomerType } from "@/lib/customers";
+import { ChartCard, Columns, DonutLegend, HBars, Kpi } from "./Charts";
 
 type Draft = { id: number | null; name: string; phone: string; address: string; type: CustomerType; discountPct: string; note: string };
 
@@ -38,6 +39,35 @@ export function CustomersManager({
     );
   }, [customers, query, only]);
   const showStats = customers.some((c) => c.sales > 0);
+
+  const stats = useMemo(() => {
+    const grosir = customers.filter((c) => c.type === "grosir").length;
+    const groups = [
+      { label: "0%", test: (p: number) => p <= 0 },
+      { label: "1–5%", test: (p: number) => p > 0 && p <= 5 },
+      { label: "6–10%", test: (p: number) => p > 5 && p <= 10 },
+      { label: ">10%", test: (p: number) => p > 10 },
+    ];
+    const spent = customers.reduce((s, c) => s + c.spent, 0);
+    return {
+      total: customers.length,
+      grosir,
+      umum: customers.length - grosir,
+      avgDiscount: customers.length ? customers.reduce((s, c) => s + c.discountPct, 0) / customers.length : 0,
+      spent,
+      sales: customers.reduce((s, c) => s + c.sales, 0),
+      hasSpent: customers.some((c) => c.spent > 0),
+      discountGroups: groups.map((g) => {
+        const n = customers.filter((c) => g.test(c.discountPct)).length;
+        return { label: g.label, value: n, tip: `${g.label}: ${n} pelanggan` };
+      }),
+      top: [...customers]
+        .filter((c) => c.spent > 0)
+        .sort((a, b) => b.spent - a.spent)
+        .slice(0, 5)
+        .map((c) => ({ label: c.name, value: c.spent, display: formatRp(c.spent) })),
+    };
+  }, [customers]);
 
   const run = async (action: () => Promise<unknown>, done: string) => {
     setBusy(true);
@@ -76,6 +106,43 @@ export function CustomersManager({
   };
 
   return (
+    <>
+    <div className="dv-tab">
+      <div className="dv-strip">
+        <Kpi label="Total pelanggan" value={String(stats.total)} sub={`${stats.umum} umum`} color="#d90700" />
+        <Kpi label="Pelanggan grosir" value={String(stats.grosir)} sub={stats.total ? `${Math.round((stats.grosir / stats.total) * 100)}% dari pelanggan` : "Belum ada"} color="#1d6b82" />
+        <Kpi label="Rata-rata diskon" value={`${stats.avgDiscount.toFixed(1).replace(".", ",")}%`} sub="Semua pelanggan" color="#a95d00" />
+        {stats.hasSpent ? <Kpi label="Total belanja" value={formatRp(stats.spent)} sub={`${stats.sales} transaksi`} color="#167a3c" /> : null}
+      </div>
+      <div className="dv-two">
+        <ChartCard title="Umum vs grosir" hint="Jenis pelanggan">
+          {stats.total === 0 ? (
+            <p className="muted">Belum ada pelanggan.</p>
+          ) : (
+            <DonutLegend
+              slices={[
+                { label: "Umum", value: stats.umum, color: "#c9bdab" },
+                { label: "Grosir", value: stats.grosir, color: "#1d6b82" },
+              ]}
+              center={String(stats.total)}
+              sub="pelanggan"
+            />
+          )}
+        </ChartCard>
+        <ChartCard title="Sebaran diskon" hint="Jumlah pelanggan per kelompok diskon">
+          {stats.total === 0 ? (
+            <p className="muted">Belum ada pelanggan.</p>
+          ) : (
+            <Columns items={stats.discountGroups} height={150} />
+          )}
+        </ChartCard>
+      </div>
+      {stats.hasSpent ? (
+        <ChartCard title="Pelanggan teratas" hint="5 pelanggan dengan belanja terbesar">
+          <HBars items={stats.top} color="#167a3c" />
+        </ChartCard>
+      ) : null}
+    </div>
     <div className="dash-card">
       <h3>{draft.id === null ? "Tambah pelanggan" : `Ubah pelanggan: ${draft.name}`}</h3>
       <form onSubmit={save} className="um-form">
@@ -193,5 +260,6 @@ export function CustomersManager({
         </div>
       )}
     </div>
+    </>
   );
 }

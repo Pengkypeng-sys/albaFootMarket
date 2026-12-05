@@ -1,10 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { roleLabels, roles, type Role } from "@/lib/roles";
+import { ChartCard, DonutLegend, Kpi } from "./Charts";
 
 type Row = { id: number; username: string; name: string; role: Role };
+
+const roleColors: Record<Role, string> = { owner: "#d90700", kasir: "#167a3c", kanvasing: "#1d6b82", produksi: "#a95d00" };
 
 /** Pemilik membuat, mengubah peran, mengatur ulang password, dan menghapus akun staf. */
 export function UsersManager({ selfId }: { selfId: number }) {
@@ -27,6 +30,8 @@ export function UsersManager({ selfId }: { selfId: number }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const perRole = useMemo(() => roles.map((r) => ({ role: r, n: rows.filter((x) => x.role === r).length })), [rows]);
 
   /** Jalankan aksi, tampilkan hasilnya, lalu muat ulang daftar. */
   const run = async (action: () => Promise<unknown>, done: string) => {
@@ -58,6 +63,27 @@ export function UsersManager({ selfId }: { selfId: number }) {
   };
 
   return (
+    <>
+      <div className="dv-tab">
+        <div className="dv-strip">
+          <Kpi label="Jumlah akun" value={String(rows.length)} color="#1d6b82" />
+          {perRole.map((p) => (
+            <Kpi key={p.role} label={roleLabels[p.role]} value={String(p.n)} color={roleColors[p.role]} />
+          ))}
+        </div>
+        <ChartCard title="Akun per peran">
+          {rows.length === 0 ? (
+            <p className="fine">Belum ada akun.</p>
+          ) : (
+            <DonutLegend
+              slices={perRole.filter((p) => p.n > 0).map((p) => ({ label: roleLabels[p.role], value: p.n, color: roleColors[p.role] }))}
+              center={String(rows.length)}
+              sub="akun"
+            />
+          )}
+        </ChartCard>
+      </div>
+
     <div className="dash-card">
       <h3>Akun staf</h3>
 
@@ -156,5 +182,6 @@ export function UsersManager({ selfId }: { selfId: number }) {
         </p>
       ) : null}
     </div>
+    </>
   );
 }

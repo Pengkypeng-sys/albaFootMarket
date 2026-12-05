@@ -4,11 +4,107 @@ import { useMemo, useState } from "react";
 import { formatRp } from "@/data/products";
 import { parseOrderMessage } from "@/lib/cart";
 import { ORDER_STATUSES, orderLabels, type Order, type OrderStatus } from "@/lib/orders";
+import { dayKey } from "@/lib/sales";
+import { ChartCard, Columns, DonutLegend, HBars, Kpi } from "./Charts";
 import { formatWaktu } from "./Receipt";
 
 type Filter = "aktif" | "po" | "semua" | OrderStatus;
 
 const ACTIVE: OrderStatus[] = ["baru", "diproses", "siap", "dikirim"];
+
+const STATUS_COLORS: Record<OrderStatus, string> = {
+  baru: "#d90700",
+  diproses: "#a95d00",
+  siap: "#e0a100",
+  dikirim: "#1d6b82",
+  selesai: "#167a3c",
+  batal: "#c9bdab",
+};
+
+function OrdersPanel({ orders }: { orders: Order[] }) {
+  const d = useMemo(() => {
+    const perDay = new Map<string, number>();
+    for (const o of orders) {
+      const k = dayKey(o.at);
+      perDay.set(k, (perDay.get(k) ?? 0) + 1);
+    }
+    const today = dayKey(Date.now());
+    const days = Array.from({ length: 14 }, (_, i) => {
+      const key = dayKey(Date.now() - (13 - i) * 86_400_000);
+      return { key, n: perDay.get(key) ?? 0 };
+    });
+    const byStatus = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0])) as Record<OrderStatus, number>;
+    for (const o of orders) byStatus[o.status] += 1;
+    const live = orders.filter((o) => o.status !== "batal");
+    const active = orders.filter((o) => ACTIVE.includes(o.status));
+    return {
+      days,
+      today,
+      byStatus,
+      activeValue: active.reduce((s, o) => s + o.totalEst, 0),
+      antar: live.filter((o) => o.delivery === "antar").length,
+      ambil: live.filter((o) => o.delivery === "ambil").length,
+      web: live.filter((o) => o.source === "web").length,
+      staff: live.filter((o) => o.source === "staff").length,
+    };
+  }, [orders]);
+
+  const week = d.days.slice(-7).map((x) => x.n);
+  const prep = d.byStatus.diproses + d.byStatus.siap;
+
+  return (
+    <div className="dv-tab">
+      <div className="dv-strip">
+        <Kpi label="Pesanan baru" value={String(d.byStatus.baru)} sub="menunggu diproses" color="#d90700" series={week} />
+        <Kpi label="Diproses / Siap" value={String(prep)} sub={`${d.byStatus.dikirim} sedang dikirim`} color="#a95d00" />
+        <Kpi label="Selesai" value={String(d.byStatus.selesai)} sub={`${d.byStatus.batal} dibatalkan`} color="#167a3c" />
+        <Kpi label="Perkiraan nilai aktif" value={formatRp(d.activeValue)} sub="pesanan belum selesai" color="#1d6b82" />
+      </div>
+      <div className="dv-two">
+        <ChartCard title="Pesanan per status" hint="Semua pesanan tercatat">
+          {orders.length === 0 ? (
+            <p className="adm-empty">Belum ada pesanan.</p>
+          ) : (
+            <DonutLegend
+              slices={ORDER_STATUSES.map((s) => ({ label: orderLabels[s], value: d.byStatus[s], color: STATUS_COLORS[s] }))}
+              center={String(orders.length)}
+              sub="pesanan"
+            />
+          )}
+        </ChartCard>
+        <ChartCard title="Pesanan 14 hari terakhir" hint="Jumlah pesanan masuk per hari">
+          <Columns
+            items={d.days.map((x) => ({
+              label: x.key.slice(8),
+              value: x.n,
+              tip: `${x.key.split("-").reverse().join("/")} · ${x.n} pesanan`,
+              hi: x.key === d.today,
+            }))}
+            every={2}
+          />
+        </ChartCard>
+      </div>
+      <div className="dv-two">
+        <ChartCard title="Antar vs ambil" hint="Tanpa pesanan batal">
+          <HBars
+            items={[
+              { label: "Diantar", value: d.antar, display: String(d.antar), color: "#1d6b82" },
+              { label: "Ambil di toko", value: d.ambil, display: String(d.ambil), color: "#a95d00" },
+            ]}
+          />
+        </ChartCard>
+        <ChartCard title="Asal pesanan" hint="Tanpa pesanan batal">
+          <HBars
+            items={[
+              { label: "Web", value: d.web, display: String(d.web), color: "#d90700" },
+              { label: "Dicatat staf", value: d.staff, display: String(d.staff), color: "#167a3c" },
+            ]}
+          />
+        </ChartCard>
+      </div>
+    </div>
+  );
+}
 
 /** Nomor HP ke format wa.me (62...). Kosong bila tidak terbaca. */
 export function waNumber(phone: string): string {
@@ -65,6 +161,7 @@ export function OrdersManager({
 
   return (
     <div className="adm-orders">
+      <OrdersPanel orders={orders} />
       <div className="adm-pos-chips adm-chips-wrap" style={{ marginBottom: "1rem" }}>
         {(
           [

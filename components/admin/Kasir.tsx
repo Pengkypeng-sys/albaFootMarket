@@ -6,9 +6,11 @@ import { parseOrderMessage } from "@/lib/cart";
 import type { Order } from "@/lib/orders";
 import { customerDiscount, phoneKey, type Customer } from "@/lib/customers";
 import { PAYMENTS } from "@/lib/payments";
-import { LOW_STOCK, saleTotal, type Delivery, type SaleInput, type SaleItem } from "@/lib/sales";
+import { dayKey, LOW_STOCK, saleTotal, useSales, type Delivery, type SaleInput, type SaleItem } from "@/lib/sales";
+import { ChartCard, Columns, Kpi } from "./Charts";
 import { ConfirmSale } from "./ConfirmSale";
 import { QrisModal, useQris } from "./Qris";
+import "./Kasir-charts.css";
 
 /** Pesanan yang akan diproses; `nonce` berubah tiap kali agar pesanan yang sama bisa dimuat ulang. */
 export type KasirPrefill = { order: Order; nonce: number };
@@ -69,6 +71,30 @@ export function Kasir({
       return matchCat && matchQuery;
     });
   }, [priced, activeCat, search]);
+
+  // Ringkasan "Hari ini" di atas kasir: omzet 7 hari terakhir dan transaksi per jam (WIB).
+  const { sales } = useSales();
+  const today = useMemo(() => {
+    const ok = sales.filter((s) => s.status === "ok");
+    const revenue = new Map<string, number>();
+    for (const s of ok) revenue.set(dayKey(s.at), (revenue.get(dayKey(s.at)) ?? 0) + s.total);
+    const week = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (6 - i));
+      return revenue.get(dayKey(d)) ?? 0;
+    });
+    const todayKey = dayKey(new Date());
+    const list = ok.filter((s) => dayKey(s.at) === todayKey);
+    const hourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", hourCycle: "h23" });
+    const hours = Array.from({ length: 17 }, (_, i) => ({ label: String(i + 6).padStart(2, "0"), count: 0 }));
+    for (const s of list) {
+      const h = hours[Number(hourFmt.format(new Date(s.at))) - 6];
+      if (h) h.count += 1;
+    }
+    const total = list.reduce((sum, s) => sum + s.total, 0);
+    const peak = Math.max(...hours.map((h) => h.count));
+    return { week, count: list.length, total, avg: list.length ? Math.round(total / list.length) : 0, hours, peak };
+  }, [sales]);
 
   const customer = customers.find((c) => c.id === customerId);
   // Pelanggan grosir dapat harga grosir otomatis; diskon pelanggan dan potongan manual: yang lebih besar dipakai (server menghitung sama).
@@ -235,6 +261,27 @@ export function Kasir({
   };
 
   return (
+    <>
+    <div className="dv-tab dvx-kasir">
+      <div className="dv-strip">
+        <Kpi label="Omzet hari ini" value={formatRp(today.total)} sub="7 hari terakhir" color="#d90700" series={today.week} />
+        <Kpi label="Transaksi hari ini" value={String(today.count)} color="#1d6b82" />
+        <Kpi label="Rata-rata per transaksi" value={formatRp(today.avg)} color="#a95d00" />
+      </div>
+      <div className="dvx-kasir-chart">
+        <ChartCard title="Transaksi per jam" hint="Hari ini, 06.00–22.00">
+          {today.count ? (
+            <Columns
+              items={today.hours.map((h) => ({ label: h.label, value: h.count, tip: `${h.label}.00 · ${h.count} transaksi`, hi: h.count === today.peak }))}
+              every={2}
+              height={90}
+            />
+          ) : (
+            <p className="muted">Belum ada transaksi hari ini.</p>
+          )}
+        </ChartCard>
+      </div>
+    </div>
     <div className="adm-kasir">
       <div className="adm-pos-catalog">
         {/* Filter & Pencarian Cepat di Kasir */}
@@ -571,5 +618,6 @@ export function Kasir({
       ) : null}
       {showQr && qrisSrc ? <QrisModal src={qrisSrc} amount={paidNow} onClose={() => setShowQr(false)} /> : null}
     </div>
+    </>
   );
 }

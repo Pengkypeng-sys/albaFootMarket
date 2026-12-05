@@ -1,0 +1,6 @@
+/* Strip "Hari ini" di kasir: grafik jam disembunyikan di layar sempit agar kasir tetap lega. */
+@media (max-width: 560px) {
+  .dvx-kasir-chart {
+    display: none;
+  }
+}

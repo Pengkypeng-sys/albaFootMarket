@@ -5,6 +5,7 @@ import { formatRp } from "@/data/products";
 import { contact } from "@/lib/brand";
 import { PAYMENTS } from "@/lib/payments";
 import { costOf, dayKey, owed, type Sale } from "@/lib/sales";
+import { AreaChart, ChartCard, DonutLegend, HBars, Kpi, shortRp, type AreaPoint } from "./Charts";
 import { formatWaktu } from "./Receipt";
 import { Icon } from "./icons";
 
@@ -185,8 +186,108 @@ export function SalesView({
     }
   };
 
+  // Panel grafik memakai seluruh transaksi (bukan hasil filter); transaksi batal tidak masuk omzet.
+  const panel = useMemo(() => {
+    const ok = sales.filter((s) => s.status === "ok");
+    const byDay = new Map<string, { total: number; count: number }>();
+    const byMethod: Record<string, number> = {};
+    const byProduct = new Map<string, { name: string; sum: number }>();
+    let profit = 0;
+    let profitSales = 0;
+    let lunas = 0;
+    let piutang = 0;
+    for (const s of ok) {
+      const k = dayKey(s.at);
+      const d = byDay.get(k) ?? { total: 0, count: 0 };
+      d.total += s.total;
+      d.count += 1;
+      byDay.set(k, d);
+      for (const p of s.payments) byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amount;
+      for (const i of s.items) {
+        const cur = byProduct.get(i.slug) ?? { name: i.name, sum: 0 };
+        cur.sum += i.qty * i.price;
+        byProduct.set(i.slug, cur);
+      }
+      const c = costOf(s);
+      if (c.complete) {
+        profit += s.total - c.cost;
+        profitSales += 1;
+      }
+      if (owed(s) > 0) piutang += 1;
+      else lunas += 1;
+    }
+    const days: AreaPoint[] = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const v = byDay.get(dayKey(d)) ?? { total: 0, count: 0 };
+      const date = d.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+      days.push({
+        key: dayKey(d),
+        label: i === 0 ? "Hari ini" : String(d.getDate()),
+        sub: `${d.toLocaleDateString("id-ID", { weekday: "short" })}, ${date}`,
+        value: v.total,
+        count: v.count,
+        today: i === 0,
+      });
+    }
+    const colors = ["#d90700", "#167a3c", "#1d6b82", "#e0a100", "#a95d00", "#c9bdab"];
+    return {
+      omzet: ok.reduce((a, s) => a + s.total, 0),
+      count: ok.length,
+      owed: ok.reduce((a, s) => a + owed(s), 0),
+      owedCount: piutang,
+      profit,
+      profitSales,
+      days,
+      methods: Object.entries(byMethod)
+        .filter(([, v]) => v > 0)
+        .sort((a, b) => b[1] - a[1])
+        .map(([label, value], i) => ({ label, value, color: colors[i % colors.length] })),
+      top: [...byProduct.values()]
+        .sort((a, b) => b.sum - a.sum)
+        .slice(0, 5)
+        .map((p) => ({ label: p.name, value: p.sum, display: money(p.sum) })),
+      status: [
+        { label: "Lunas", value: lunas, color: "#167a3c" },
+        { label: "Piutang", value: piutang, color: "#e0a100" },
+        { label: "Batal", value: sales.length - ok.length, color: "#c9bdab" },
+      ].filter((x) => x.value > 0),
+    };
+  }, [sales]);
+  const empty = (text: string) => <p className="adm-empty">{text}</p>;
+
   return (
     <div className="adm-sold">
+      <div className="dv-tab">
+        <div className="dv-strip">
+          <Kpi label="Omzet" value={money(panel.omzet)} sub="Tanpa transaksi batal" color="#d90700" />
+          <Kpi label="Transaksi" value={String(panel.count)} sub="Transaksi berhasil" color="#1d6b82" />
+          <Kpi label="Piutang" value={money(panel.owed)} sub={`${panel.owedCount} transaksi belum lunas`} color="#a95d00" />
+          {canSeeProfit && panel.profitSales > 0 && (
+            <Kpi
+              label="Laba"
+              value={money(panel.profit)}
+              sub={panel.profitSales < panel.count ? `Dari ${panel.profitSales} transaksi bermodal lengkap` : "Omzet dikurangi modal"}
+              color="#167a3c"
+            />
+          )}
+        </div>
+        <ChartCard title="Omzet 14 hari terakhir" hint="Semua transaksi, tanpa filter">
+          <AreaChart points={panel.days} format={money} />
+        </ChartCard>
+        <div className="dv-two">
+          <ChartCard title="Metode pembayaran" hint="Uang masuk per metode">
+            {panel.methods.length ? <DonutLegend slices={panel.methods} center={shortRp(panel.methods.reduce((a, m) => a + m.value, 0))} sub="uang masuk" format={money} /> : empty("Belum ada pembayaran.")}
+          </ChartCard>
+          <ChartCard title="Status transaksi" hint="Lunas, piutang, dan batal">
+            {panel.status.length ? <DonutLegend slices={panel.status} center={String(sales.length)} sub="transaksi" /> : empty("Belum ada transaksi.")}
+          </ChartCard>
+        </div>
+        <ChartCard title="5 produk terlaris" hint="Menurut omzet">
+          {panel.top.length ? <HBars items={panel.top} /> : empty("Belum ada penjualan.")}
+        </ChartCard>
+      </div>
       <div className="adm-stats">
         <p>
           <span>Omzet</span>

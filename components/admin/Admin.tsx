@@ -7,8 +7,9 @@ import { categories, formatRp, type Product } from "@/data/products";
 import { contact } from "@/lib/brand";
 import { useCatalog } from "@/lib/catalog";
 import { useAdminAuth } from "@/lib/auth";
-import type { Order } from "@/lib/orders";
 import { can, roleLabels, type Perm } from "@/lib/roles";
+import { ORDER_STATUSES, orderLabels, type Order, type OrderStatus } from "@/lib/orders";
+import { ChartCard, DonutLegend, HBars, Kpi } from "./Charts";
 import { dayKey, LOW_STOCK, useSales, type Sale, type Stock } from "@/lib/sales";
 import { AdminLogin } from "./AdminLogin";
 import { Icon, type IconName } from "./icons";
@@ -336,8 +337,86 @@ function Stok({
   const low = priced.filter((p) => (stockOf(p.slug) ?? Infinity) <= LOW_STOCK);
   const untracked = priced.filter((p) => stockOf(p.slug) === undefined);
 
+  const stats = useMemo(() => {
+    let units = 0;
+    let habis = 0;
+    let menipis = 0;
+    let belum = 0;
+    for (const p of priced) {
+      const n = stockOf(p.slug);
+      if (n === undefined) belum++;
+      else {
+        units += n;
+        if (n <= 0) habis++;
+        else if (n <= LOW_STOCK) menipis++;
+      }
+    }
+    const tracked = priced.filter((p) => stockOf(p.slug) !== undefined);
+    const restock = [...tracked]
+      .sort((a, b) => (stockOf(a.slug) ?? 0) - (stockOf(b.slug) ?? 0))
+      .filter((p) => (stockOf(p.slug) ?? 0) <= LOW_STOCK)
+      .slice(0, 6)
+      .map((p) => {
+        const n = stockOf(p.slug) ?? 0;
+        return { label: p.name, value: n, display: `${n}`, color: n <= 0 ? "#d90700" : "#a95d00" };
+      });
+    const top = priced
+      .filter((p) => (soldBy[p.slug] ?? 0) > 0)
+      .sort((a, b) => (soldBy[b.slug] ?? 0) - (soldBy[a.slug] ?? 0))
+      .slice(0, 6)
+      .map((p) => {
+        const n = stockOf(p.slug);
+        const sold = soldBy[p.slug] ?? 0;
+        return { label: p.name, sold, left: n, low: n !== undefined && n <= LOW_STOCK };
+      });
+    return { units, habis, menipis, belum, aman: priced.length - habis - menipis - belum, restock, top };
+  }, [priced, stockOf, soldBy]);
+
   return (
     <div className="adm-stok">
+      <div className="dv-tab">
+        <div className="dv-strip">
+          <Kpi label="Total unit stok" value={String(stats.units)} sub={`${priced.length} produk`} color="#1d6b82" />
+          <Kpi label="Produk menipis" value={String(stats.menipis)} sub={`stok ≤ ${LOW_STOCK}`} color="#a95d00" />
+          <Kpi label="Habis" value={String(stats.habis)} color="#d90700" />
+          <Kpi label="Belum diatur" value={String(stats.belum)} color="#c9bdab" />
+        </div>
+        <div className="dv-two">
+          <ChartCard title="Kesehatan stok" hint="Per produk">
+            {priced.length === 0 ? (
+              <p className="adm-empty">Belum ada produk.</p>
+            ) : (
+              <DonutLegend
+                slices={[
+                  { label: "Aman", value: stats.aman, color: "#167a3c" },
+                  { label: "Menipis", value: stats.menipis, color: "#a95d00" },
+                  { label: "Habis", value: stats.habis, color: "#d90700" },
+                  { label: "Belum diatur", value: stats.belum, color: "#c9bdab" },
+                ]}
+                center={String(priced.length)}
+                sub="produk"
+              />
+            )}
+          </ChartCard>
+          <ChartCard title="Perlu restock" hint="Stok terendah">
+            {stats.restock.length === 0 ? <p className="adm-empty">Semua stok aman.</p> : <HBars items={stats.restock} />}
+          </ChartCard>
+        </div>
+        <ChartCard title="Terlaris vs sisa stok" hint="Jumlah terjual (batang) dan sisa stok saat ini">
+          {stats.top.length === 0 ? (
+            <p className="adm-empty">Belum ada penjualan.</p>
+          ) : (
+            <HBars
+              items={stats.top.map((t) => ({
+                label: t.label,
+                value: t.sold,
+                display: `${t.sold} terjual · sisa ${t.left ?? "—"}`,
+                color: t.low ? "#d90700" : "#167a3c",
+              }))}
+            />
+          )}
+        </ChartCard>
+      </div>
 
       <div className="adm-pos-filter-bar">
         <input
@@ -504,8 +583,42 @@ function SettingsView({
     URL.revokeObjectURL(url);
   };
 
+  const stats = useMemo(() => {
+    const okSales = sales.filter((s) => s.status === "ok");
+    const byStatus = ORDER_STATUSES.map((st) => ({ st, n: orders.filter((o) => o.status === st).length }));
+    return { omzet: okSales.reduce((sum, s) => sum + s.total, 0), byStatus };
+  }, [sales, orders]);
+  const statusColor: Record<OrderStatus, string> = {
+    baru: "#d90700",
+    diproses: "#a95d00",
+    siap: "#1d6b82",
+    dikirim: "#e0a100",
+    selesai: "#167a3c",
+    batal: "#c9bdab",
+  };
+
   return (
     <div className="adm-settings-container">
+      <div className="dv-tab">
+        <div className="dv-strip">
+          <Kpi label="Jumlah transaksi" value={String(sales.length)} color="#d90700" />
+          <Kpi label="Jumlah pesanan" value={String(orders.length)} color="#1d6b82" />
+          <Kpi label="Produk dengan stok diatur" value={String(Object.keys(stock).length)} color="#a95d00" />
+          <Kpi label="Total omzet" value={formatRp(stats.omzet)} color="#167a3c" />
+        </div>
+        <ChartCard title="Pesanan per status" hint="Semua pesanan online">
+          {orders.length === 0 ? (
+            <p className="adm-empty">Belum ada pesanan.</p>
+          ) : (
+            <DonutLegend
+              slices={stats.byStatus.map((x) => ({ label: orderLabels[x.st], value: x.n, color: statusColor[x.st] }))}
+              center={String(orders.length)}
+              sub="pesanan"
+            />
+          )}
+        </ChartCard>
+      </div>
+
       {auth.user ? <PasswordCard selfId={auth.user.id} changeOwn={auth.changePassword} /> : null}
 
       <QrisCard />

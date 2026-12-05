@@ -2158,6 +2158,51 @@ body:has(.adm-shell) {
   font-variant-numeric: tabular-nums;
 }
 
+/* panel grafik di atas setiap tab dashboard */
+.dv-tab {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1.1rem;
+}
+
+.dv-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.85rem;
+}
+
+.dv-kpi[data-flat="true"] {
+  padding-bottom: 1rem;
+}
+
+.dv-hbars {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dv-hbars p {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin: 0 0 0.3rem;
+  font-size: 0.86rem;
+}
+
+.dv-hbars p span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.dv-hbars p b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 @media (max-width: 1100px) {
   .dv-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2616,7 +2661,7 @@ body:has(.adm-shell) {
 
 .um-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 0.8rem;
   align-items: end;
   padding-top: 1.1rem;

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACTIONS, ALERT_ACTIONS, GROUPS, type ActivityAccount, type ActivityEntry } from "@/lib/activity";
 import { api } from "@/lib/api";
+import { ChartCard, Columns, DonutLegend, HBars, Kpi } from "./Charts";
 import { roleLabels, type Role } from "@/lib/roles";
 
 type Page = { entries: ActivityEntry[]; hasMore: boolean; accounts?: ActivityAccount[] };
@@ -11,6 +12,7 @@ const TZ = "Asia/Jakarta";
 const timeFmt = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const dayFmt = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", timeZone: TZ });
 const keyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
+const shortFmt = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: TZ });
 
 const dayKey = (iso: string | number) => keyFmt.format(new Date(iso));
 
@@ -100,8 +102,63 @@ export function ActivityView() {
     else days.push({ label, rows: [e] });
   }
 
+  // Grafik dihitung dari entri yang sudah dimuat (mengikuti filter akun/jenis), bukan seluruh riwayat.
+  const panel = useMemo(() => {
+    const today = dayKey(now);
+    const counts = new Map<string, number>();
+    const perUser = new Map<string, number>();
+    const perGroup = GROUPS.map(() => 0);
+    let alerts = 0;
+    for (const e of entries) {
+      const k = dayKey(e.at);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+      perUser.set(e.userName, (perUser.get(e.userName) ?? 0) + 1);
+      const gi = GROUPS.findIndex((g) => g.actions.includes(e.action));
+      if (gi >= 0) perGroup[gi] += 1;
+      if (k === today && ALERT_ACTIONS.includes(e.action)) alerts += 1;
+    }
+    const cols = Array.from({ length: 7 }, (_, i) => {
+      const t = now - (6 - i) * 86_400_000;
+      const value = counts.get(dayKey(t)) ?? 0;
+      return { label: shortFmt.format(new Date(t)), value, tip: `${shortFmt.format(new Date(t))}: ${value} aktivitas`, hi: i === 6 };
+    });
+    const colors = ["#d90700", "#167a3c", "#1d6b82", "#a95d00", "#c9bdab"];
+    return {
+      todayTotal: accounts.reduce((n, a) => n + a.today, 0),
+      activeToday: accounts.filter((a) => a.today > 0).length,
+      alerts,
+      cols,
+      colsTotal: cols.reduce((n, c) => n + c.value, 0),
+      groups: GROUPS.map((g, i) => ({ label: g.label, value: perGroup[i], color: colors[i % colors.length] })).filter((s) => s.value > 0),
+      users: [...perUser].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([label, value]) => ({ label, value })),
+    };
+  }, [entries, accounts, now]);
+
   return (
     <div className="act">
+      <div className="dv-tab">
+        <div className="dv-strip">
+          <Kpi label="Aktivitas hari ini" value={String(panel.todayTotal)} sub="semua akun" color="#d90700" />
+          <Kpi label="Perlu perhatian" value={String(panel.alerts)} sub="batal, hapus, gagal masuk hari ini" color={panel.alerts > 0 ? "#a95d00" : "#167a3c"} />
+          <Kpi label="Akun aktif hari ini" value={`${panel.activeToday}/${accounts.length}`} sub="akun yang bertindak" color="#1d6b82" />
+        </div>
+        <div className="dv-two">
+          <ChartCard title="Aktivitas per hari" hint={`7 hari terakhir · dari ${entries.length} aktivitas termuat`}>
+            {panel.colsTotal === 0 ? <p className="fine act-empty">Belum ada aktivitas.</p> : <Columns items={panel.cols} />}
+          </ChartCard>
+          <ChartCard title="Jenis aktivitas" hint={`dari ${entries.length} aktivitas termuat`}>
+            {panel.groups.length === 0 ? (
+              <p className="fine act-empty">Belum ada aktivitas.</p>
+            ) : (
+              <DonutLegend slices={panel.groups} center={String(entries.length)} sub="aktivitas" />
+            )}
+          </ChartCard>
+        </div>
+        <ChartCard title="Aktivitas per akun" hint={`dari ${entries.length} aktivitas termuat`}>
+          {panel.users.length === 0 ? <p className="fine act-empty">Belum ada aktivitas.</p> : <HBars items={panel.users} color="#1d6b82" />}
+        </ChartCard>
+      </div>
+
       <div className="act-accounts" role="group" aria-label="Pilih akun">
         <button type="button" className="act-acc" data-on={userId === null} onClick={() => setUserId(null)}>
           <strong>Semua akun</strong>

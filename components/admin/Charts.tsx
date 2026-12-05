@@ -55,7 +55,7 @@ export function AreaChart({ points, format }: { points: AreaPoint[]; format: (n:
   const raw = Math.max(...points.map((p) => p.value), 1);
   // Batas sumbu dibulatkan ke 1/2/2,5/5 × 10^k supaya setiap garis bantu (kelipatan 20%) berupa angka bulat.
   const mag = 10 ** Math.floor(Math.log10(raw));
-  const max = ([1, 2, 2.5, 5, 10].find((f) => raw <= f * mag) ?? 10) * mag;
+  const max = ([1, 1.5, 2, 2.5, 3, 4, 5, 10].find((f) => raw <= f * mag) ?? 10) * mag;
   const top = 12;
   const H = 200;
   const W = n * 100;
@@ -163,5 +163,98 @@ export function Ring({ pct, color }: { pct: number; color: string }) {
       <circle cx="21" cy="21" r="15.9155" fill="none" className="dv-donut-bg" strokeWidth="5" />
       <circle cx="21" cy="21" r="15.9155" fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${p} ${100 - p}`} strokeDashoffset="25" className="dv-donut-seg" />
     </svg>
+  );
+}
+
+/** Kartu angka ringkas. Dengan `series` tampil sparkline di dasar kartu; tanpa itu kartu lebih pendek. */
+export function Kpi({ label, value, sub, color, series, tag }: { label: string; value: string; sub?: string; color: string; series?: number[]; tag?: { text: string; dir: "up" | "down" | "flat" } }) {
+  return (
+    <article className="dv-kpi" data-flat={!series} style={{ ["--c" as string]: color }}>
+      <header>
+        <span>{label}</span>
+        {tag ? <em data-dir={tag.dir}>{tag.text}</em> : null}
+      </header>
+      <strong>{value}</strong>
+      {sub ? <small>{sub}</small> : null}
+      {series ? <Sparkline values={series} color={color} /> : null}
+    </article>
+  );
+}
+
+/** Bungkus kartu bagan: judul, keterangan, dan slot aksi opsional. */
+export function ChartCard({ title, hint, action, children }: { title: string; hint?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="dv-card">
+      <header className="dv-head">
+        <div>
+          <h3>{title}</h3>
+          {hint ? <p>{hint}</p> : null}
+        </div>
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export type BarItem = { label: string; value: number; display?: string; color?: string };
+
+/** Daftar bar horizontal berurutan, panjang bar relatif terhadap nilai terbesar. */
+export function HBars({ items, color = "#d90700" }: { items: BarItem[]; color?: string }) {
+  const max = Math.max(...items.map((i) => i.value), 1);
+  return (
+    <ul className="dv-hbars">
+      {items.map((it, idx) => (
+        <li key={it.label}>
+          <p>
+            <span>{it.label}</span>
+            <b>{it.display ?? it.value}</b>
+          </p>
+          <div className="dv-bar">
+            <i style={{ width: `${(it.value / max) * 100}%`, background: it.color ?? color, animationDelay: `${idx * 60}ms` }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export type ColItem = { label: string; value: number; tip: string; hi?: boolean };
+
+/** Diagram batang vertikal; `hi` menandai batang yang disorot (merah). Label sumbu x disaring tiap `every`. */
+export function Columns({ items, every = 1, height = 190 }: { items: ColItem[]; every?: number; height?: number }) {
+  const max = Math.max(...items.map((i) => i.value), 1);
+  return (
+    <div className="dv-hours" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`, height }}>
+      {items.map((it, i) => (
+        <div key={`${it.label}-${i}`} className="dv-hour" data-peak={it.hi} tabIndex={0}>
+          <span className="dv-hour-tip">{it.tip}</span>
+          <div className="dv-hour-track">
+            <div className="dv-hour-fill" style={{ height: `${it.value ? Math.max(8, (it.value / max) * 100) : 0}%`, animationDelay: `${i * 25}ms` }} />
+          </div>
+          <small>{(items.length - 1 - i) % every === 0 ? it.label : ""}</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Donat + legenda berdampingan (pola yang dipakai ulang di banyak tab). */
+export function DonutLegend({ slices, center, sub, format }: { slices: Slice[]; center: string; sub: string; format?: (n: number) => string }) {
+  const total = slices.reduce((s, x) => s + x.value, 0);
+  return (
+    <div className="dv-pay">
+      <Donut slices={slices} center={center} sub={sub} />
+      <ul className="dv-legend">
+        {slices.map((s) => (
+          <li key={s.label}>
+            <i style={{ background: s.color }} />
+            <span>{s.label}</span>
+            <b>{format ? format(s.value) : s.value}</b>
+            <small>{total > 0 ? Math.round((s.value / total) * 100) : 0}%</small>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

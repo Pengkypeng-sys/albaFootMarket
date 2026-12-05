@@ -6,8 +6,11 @@ import { contact } from "@/lib/brand";
 import { useCatalog } from "@/lib/catalog";
 import { api } from "@/lib/api";
 import { uploadProductPhoto } from "@/lib/photos";
-import { useSales } from "@/lib/sales";
+import { LOW_STOCK, useSales } from "@/lib/sales";
+import { ChartCard, DonutLegend, HBars, Kpi } from "./Charts";
 import { Icon } from "./icons";
+
+const CAT_COLORS = ["#d90700", "#1d6b82", "#167a3c", "#e0a100", "#a95d00", "#c9bdab"];
 
 const presetPhotos = [
   { label: "Sambosa", src: "/products/sambosa-frozen.jpg" },
@@ -204,8 +207,98 @@ export function ProductManager() {
     }
   };
 
+  const priced = useMemo(() => products.filter((p) => p.price), [products]);
+  const avgPrice = priced.length ? Math.round(priced.reduce((s, p) => s + (p.price ?? 0), 0) / priced.length) : 0;
+  const catSlices = useMemo(
+    () =>
+      categories
+        .filter((c) => c.id !== "semua")
+        .map((c, i) => ({
+          label: c.label,
+          value: products.filter((p) => p.category === c.id).length,
+          color: CAT_COLORS[i % CAT_COLORS.length],
+        }))
+        .filter((s) => s.value > 0),
+    [products],
+  );
+  const topPriced = useMemo(
+    () =>
+      [...priced]
+        .sort((a, b) => (b.price ?? 0) - (a.price ?? 0))
+        .slice(0, 6)
+        .map((p) => ({ label: p.name, value: p.price ?? 0, display: formatRp(p.price ?? 0) })),
+    [priced],
+  );
+  const stockSegments = useMemo(() => {
+    let out = 0;
+    let low = 0;
+    let ok = 0;
+    let untracked = 0;
+    for (const p of products) {
+      const q = stockOf(p.slug);
+      if (q === undefined) untracked++;
+      else if (q <= 0) out++;
+      else if (q <= LOW_STOCK) low++;
+      else ok++;
+    }
+    return [
+      { label: "Aman", n: ok, color: "#167a3c" },
+      { label: "Menipis", n: low, color: "#e0a100" },
+      { label: "Habis", n: out, color: "#d90700" },
+      { label: "Tak dilacak", n: untracked, color: "#c9bdab" },
+    ];
+  }, [products, stockOf]);
+
   return (
     <div className="pm-container">
+      <div className="dv-tab">
+        <div className="dv-strip">
+          <Kpi label="Jumlah produk" value={String(products.length)} sub={`${catSlices.length} kategori`} color="#1d6b82" />
+          <Kpi label="Produk berharga" value={String(priced.length)} sub="Tampil dengan harga" color="#167a3c" />
+          <Kpi label="Rata-rata harga" value={avgPrice ? formatRp(avgPrice) : "–"} sub="Per kemasan" color="#d90700" />
+          <Kpi
+            label="Belum ada harga"
+            value={String(products.length - priced.length)}
+            sub={products.length - priced.length ? "Perlu dilengkapi" : "Semua sudah berharga"}
+            color="#a95d00"
+          />
+        </div>
+        <div className="dv-two">
+          <ChartCard title="Produk per kategori" hint="Jumlah produk di tiap kategori">
+            {products.length ? (
+              <DonutLegend slices={catSlices} center={String(products.length)} sub="produk" />
+            ) : (
+              <p className="adm-empty">Belum ada produk.</p>
+            )}
+          </ChartCard>
+          <ChartCard title="Harga tertinggi" hint="6 produk dengan harga per kemasan tertinggi">
+            {topPriced.length ? (
+              <HBars items={topPriced} color="#d90700" />
+            ) : (
+              <p className="adm-empty">Belum ada produk yang diberi harga.</p>
+            )}
+          </ChartCard>
+        </div>
+        <ChartCard title="Kesehatan stok" hint={`Menipis = sisa ${LOW_STOCK} atau kurang`}>
+          {products.length ? (
+            <>
+              <div className="dv-stack" role="img" aria-label="Komposisi stok">
+                {stockSegments.map((s) => (s.n > 0 ? <i key={s.label} style={{ flexGrow: s.n, background: s.color }} /> : null))}
+              </div>
+              <ul className="dv-stock-legend">
+                {stockSegments.map((s) => (
+                  <li key={s.label}>
+                    <i style={{ background: s.color }} />
+                    {s.label} <b>{s.n}</b>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="adm-empty">Belum ada produk.</p>
+          )}
+        </ChartCard>
+      </div>
       {/* Header Manajemen Produk */}
       <div className="pm-head">
         <h3>{products.length} produk</h3>
