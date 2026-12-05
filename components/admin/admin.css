@@ -2591,10 +2591,18 @@ body:has(.adm-shell) {
   text-align: center;
 }
 
+.inv-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  margin-bottom: 0.3rem;
+}
+
 .inv-head img {
-  width: 64px;
-  height: 64px;
-  margin-bottom: 0.45rem;
+  width: 56px;
+  height: 56px;
+  flex: none;
   object-fit: contain;
 }
 

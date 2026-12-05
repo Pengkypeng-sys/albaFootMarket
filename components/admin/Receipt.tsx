@@ -58,9 +58,11 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
         <article className="receipt inv">
           <div className="inv-band" aria-hidden="true" />
           <header className="inv-head">
-            {/* eslint-disable-next-line @next/next/no-img-element -- logo statis kecil; ikut tercetak apa adanya */}
-            <img src="/logo-mark.png" alt="" width={64} height={64} />
-            <h2>{contact.name}</h2>
+            <div className="inv-brand">
+              {/* eslint-disable-next-line @next/next/no-img-element -- logo statis kecil; ikut tercetak apa adanya */}
+              <img src="/logo-mark.png" alt="" width={56} height={56} />
+              <h2>{contact.name}</h2>
+            </div>
             <p>{contact.addressShort}</p>
             <p>WA {contact.phoneIntl}</p>
           </header>
