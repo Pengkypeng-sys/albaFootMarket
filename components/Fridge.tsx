@@ -135,6 +135,8 @@ export function Fridge() {
                           className="fr-spotlight-img"
                           width={200}
                           height={200}
+                          loading={i === 0 ? "eager" : "lazy"}
+                          fetchPriority={i === 0 ? "high" : "low"}
                         />
                         {p.brand && (
                           <span className="fr-spotlight-badge">{p.brand}</span>
