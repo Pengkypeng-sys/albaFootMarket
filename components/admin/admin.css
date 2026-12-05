@@ -2661,7 +2661,7 @@ body:has(.adm-shell) {
 
 .um-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 0.8rem;
   align-items: end;
   padding-top: 1.1rem;
