@@ -1,0 +1,67 @@
+.pc-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(29, 22, 18, 0.62);
+  backdrop-filter: blur(3px);
+}
+
+.pc-card {
+  display: grid;
+  gap: 0.8rem;
+  width: min(100%, 380px);
+  padding: 1.2rem;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.5);
+}
+
+.pc-card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.pc-card p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #6c6054;
+}
+
+.pc-canvas {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border-radius: 14px;
+  background: #f4efe6;
+  box-shadow: 0 0 0 2px #d90700;
+  cursor: grab;
+  touch-action: none;
+}
+
+.pc-canvas:active {
+  cursor: grabbing;
+}
+
+.pc-zoom {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.pc-zoom input {
+  flex: 1;
+  accent-color: #d90700;
+}
+
+.pc-actions {
+  display: grid;
+  gap: 0.5rem;
+}

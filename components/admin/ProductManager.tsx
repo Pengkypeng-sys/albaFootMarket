@@ -9,6 +9,7 @@ import { uploadProductPhoto } from "@/lib/photos";
 import { LOW_STOCK, useSales } from "@/lib/sales";
 import { ChartCard, DonutLegend, HBars, Kpi } from "./Charts";
 import { Icon } from "./icons";
+import { usePhotoCrop } from "./PhotoCropper";
 
 const CAT_COLORS = ["#d90700", "#1d6b82", "#167a3c", "#e0a100", "#a95d00", "#c9bdab"];
 
@@ -38,6 +39,7 @@ export function ProductManager() {
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const moreInputRef = useRef<HTMLInputElement | null>(null);
+  const { crop, dialog: cropDialog } = usePhotoCrop();
 
   // Form state
   const [formName, setFormName] = useState("");
@@ -121,9 +123,11 @@ export function ProductManager() {
     e.target.value = "";
     if (!file) return;
 
+    const picked = await crop(file);
+    if (!picked) return;
     setUploading(true);
     try {
-      setFormImage(await uploadProductPhoto(file));
+      setFormImage(await uploadProductPhoto(picked));
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal mengunggah foto. Pastikan file berupa gambar (JPG/PNG/WEBP).");
     } finally {
@@ -139,7 +143,10 @@ export function ProductManager() {
     setUploading(true);
     try {
       const added: Shot[] = [];
-      for (const file of files) added.push({ src: await uploadProductPhoto(file), alt: formName.trim() || "Foto produk" });
+      for (const file of files) {
+        const picked = await crop(file);
+        if (picked) added.push({ src: await uploadProductPhoto(picked), alt: formName.trim() || "Foto produk" });
+      }
       setFormMore((m) => [...m, ...added]);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal mengunggah foto.");
@@ -644,6 +651,7 @@ export function ProductManager() {
           </div>
         </div>
       )}
+      {cropDialog}
     </div>
   );
 }
