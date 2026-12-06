@@ -36,6 +36,20 @@ export const contact = {
   payments: ["Tunai", "Kartu debit", "NFC"],
 } as const;
 
+/** Rekening untuk pembayaran transfer. Tampil di gambar struk/kuitansi dan teks WhatsApp. */
+export const banks = [
+  { bank: "Bank BSI", number: "7326456254", holder: "PT ALBAROKAH SELERA UTAMA" },
+  { bank: "Bank BCA", number: "7150558772", holder: "Narimah" },
+] as const;
+
+/** Blok teks rekening untuk WhatsApp (tebal dengan tanda bintang). */
+export function bankText(): string {
+  return [
+    "*Pembayaran via transfer*",
+    ...banks.map((b, i) => `${i + 1}. ${b.bank}\n    No. Rek: *${b.number}*\n    A/N: ${b.holder}`),
+  ].join("\n");
+}
+
 export const partners = [
   { handle: "@halastudios", url: "https://www.instagram.com/halastudios" },
   { handle: "@hayhoney.co", url: "https://www.instagram.com/hayhoney.co" },

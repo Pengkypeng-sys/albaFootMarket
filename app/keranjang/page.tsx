@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CartLines, CartTotal } from "@/components/CartLines";
-import { newOrderRef, orderMessage, useCart, type OrderForm } from "@/lib/cart";
+import { newOrderRef, orderCaption, orderMessage, useCart, type OrderForm } from "@/lib/cart";
 import { OrderReview } from "@/components/OrderReview";
 import { HONEYPOT_FIELD } from "@/lib/orders";
+import { fileSlug } from "@/lib/logoImage";
 import { orderImage } from "@/lib/orderImage";
 import { waLink } from "@/lib/brand";
 
@@ -51,14 +52,14 @@ export default function CartPage() {
     try {
       let file: File;
       try {
-        file = new File([await orderImage(items, form, total, ref)], `pesanan-${ref}.png`, { type: "image/png" });
+        file = new File([await orderImage(items, form, total, ref)], `pesanan-${[fileSlug(form.name), ref].filter(Boolean).join("-")}.png`, { type: "image/png" });
       } catch {
         // Gambar gagal dibuat (mis. browser lama): kirim teks seperti sebelumnya.
         record();
         window.location.href = waLink(message);
         return;
       }
-      const caption = `Pesanan ${ref} - ${form.name}`;
+      const caption = orderCaption(items, form, total, ref);
       if (navigator.canShare?.({ files: [file] })) {
         try {
           await navigator.share({ files: [file], text: caption });

@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { bankText, contact } from "./brand";
 import { formatRp, type Product } from "@/data/products";
 import { useCatalog } from "./catalog";
 import { useSales } from "./sales";
@@ -201,6 +202,26 @@ export type ParsedOrder = {
   /** Kode pesanan web bila pesan memuatnya; dipakai mencocokkan dengan pesanan yang sudah tercatat. */
   ref: string;
 };
+
+/** Teks pendamping gambar struk pesanan di WhatsApp (format pesan asli `orderMessage` tidak diubah; itu dibaca balik oleh Kasir). */
+export function orderCaption(items: CartItem[], form: OrderForm, total: CartApi["total"], ref: string): string {
+  const line = (i: CartItem) => `• ${i.qty}× ${i.product.name}${i.subtotal === undefined ? "" : ` — ${formatRp(i.subtotal)}`}`;
+  return [
+    `Halo *${contact.name}* 👋`,
+    "",
+    `Saya *${form.name || "pembeli"}* ingin memesan. Struk pesanan terlampir pada gambar di atas.`,
+    "",
+    `🧾 No. pesanan: *${ref}*`,
+    ...items.map(line),
+    `💰 Total: *${formatRp(total.sum)}*${total.unpriced ? ` (+ ${total.unpriced} item harga dikonfirmasi)` : ""}`,
+    `📍 ${form.mode === "ambil" ? "Ambil di toko" : `Diantar${form.address ? `: ${form.address}` : ""}`}`,
+    ...(form.note ? [`📝 Catatan: ${form.note}`] : []),
+    "",
+    bankText(),
+    "",
+    "Mohon dikonfirmasi stok dan ongkirnya ya. Terima kasih 🙏",
+  ].join("\n");
+}
 
 /** Baca pesanan WhatsApp yang dibuat `orderMessage` (dari kode pesanan). Null bila kode tidak ada. */
 export function parseOrderMessage(text: string): ParsedOrder | null {
