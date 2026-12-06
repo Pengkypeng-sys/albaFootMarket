@@ -13,6 +13,7 @@ const MAX_BYTES = 400 * 1024;
 const ORDER_WINDOW_MS = 15 * 60 * 1000;
 const ORDER_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const SALE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const ORDER_STORAGE_CAP = 300 * 1024 * 1024; // total gambar struk pesanan publik yang belum kedaluwarsa
 
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const IHDR = [0x49, 0x48, 0x44, 0x52];
@@ -74,8 +75,10 @@ export async function POST(req: Request) {
     if (!can(staff.role, "kasir") && !can(staff.role, "sales_all")) {
       return fail(403, "Akun ini tidak punya akses untuk aksi tersebut.");
     }
-    const sale = (await db.execute({ sql: "SELECT id, buyer, total, status FROM sales WHERE id = ?", args: [rawRef] })).rows[0];
-    if (!sale) return fail(404, "Transaksi tidak ditemukan.");
+    const sale = (await db.execute({ sql: "SELECT id, buyer, total, status, user_id FROM sales WHERE id = ?", args: [rawRef] })).rows[0];
+    // Akun biasa hanya boleh membuat struk untuk transaksinya sendiri (sama dengan daftar Penjualan). Transaksi orang lain dijawab
+    // sama seperti "tidak ada", supaya nama pembeli, total, dan keberadaan nomor transaksi orang lain tidak bisa dibaca atau ditebak.
+    if (!sale || (!can(staff.role, "sales_all") && Number(sale.user_id) !== staff.id)) return fail(404, "Transaksi tidak ditemukan.");
     const paidRow = (await db.execute({ sql: "SELECT COALESCE(SUM(amount), 0) AS paid FROM sale_payments WHERE sale_id = ?", args: [rawRef] })).rows[0];
     const total = Number(sale.total);
     const paid = Number(paidRow?.paid ?? 0);
@@ -110,6 +113,12 @@ export async function POST(req: Request) {
         const id = String(existing.id);
         return ok({ id, url: `/struk/${id}`, imageUrl: `/api/slips/${id}` });
       }
+      // Batas total penyimpanan struk pesanan publik: tanpa ini pengirim massal (60 pesanan per 10 menit x 400 KB) bisa memenuhi
+      // database. Bila penuh, pembeli tetap bisa memesan; hanya tautan pratinjau yang tidak dibuat (pemanggil jatuh ke salin/unduh).
+      const used = Number(
+        (await db.execute({ sql: "SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM slips WHERE kind = 'order' AND expires_at > ?", args: [now] })).rows[0].n,
+      );
+      if (used + bytes.length > ORDER_STORAGE_CAP) return fail(503, "Penyimpanan struk sedang penuh.");
     }
     const name = String(order.name ?? "").trim();
     const totalEst = Number(order.total_est ?? 0);

@@ -295,6 +295,26 @@ async function migrate(db: Client) {
       "write",
     );
   }
+  // Varian Milky (roti canai rasa susu) diminta pemilik, tetapi katalog yang sudah berjalan bisa tidak punya produknya (migrasi di atas
+  // hanya mengganti nama bila ada). Disisipkan sekali dari katalog bawaan di urutan terakhir; slug yang sudah ada tidak ditimpa, dan
+  // bila pemilik menghapusnya lagi tidak dikembalikan. Database baru dilewati: seed() sudah memuatnya.
+  const milky = defaultProducts.find((p) => p.slug === "roti-canai-susu");
+  if (
+    milky &&
+    (await db.execute({ sql: "SELECT 1 FROM meta WHERE key = 'seeded'" })).rows.length > 0 &&
+    (await db.execute({ sql: "SELECT 1 FROM meta WHERE key = 'canai_milky_20261206'" })).rows.length === 0
+  ) {
+    await db.batch(
+      [
+        {
+          sql: "INSERT OR IGNORE INTO products (slug, position, data) SELECT ?, COALESCE(MAX(position), -1) + 1, ? FROM products",
+          args: [milky.slug, JSON.stringify(milky)],
+        },
+        { sql: "INSERT OR IGNORE INTO meta (key, value) VALUES ('canai_milky_20261206', '1')", args: [] },
+      ],
+      "write",
+    );
+  }
 }
 
 async function seed(db: Client) {
@@ -308,7 +328,7 @@ async function seed(db: Client) {
         })),
         { sql: "INSERT OR IGNORE INTO meta (key, value) VALUES ('seeded', '1')", args: [] },
         // Katalog bawaan sudah memuat produk dari migrasi di bawah; tandai selesai agar tidak disisipkan ulang (mis. setelah pemilik menghapusnya).
-        { sql: "INSERT OR IGNORE INTO meta (key, value) VALUES ('catalog_20261206', '1'), ('catalog_20261206_tortilla', '1')", args: [] },
+        { sql: "INSERT OR IGNORE INTO meta (key, value) VALUES ('catalog_20261206', '1'), ('catalog_20261206_tortilla', '1'), ('canai_milky_20261206', '1')", args: [] },
       ],
       "write",
     );

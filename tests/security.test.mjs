@@ -456,3 +456,61 @@ describe("masukan jahat", () => {
     assert.match(salePage.text, /Kuitansi/);
   });
 });
+
+describe("struk: batas akses per akun dan penyimpanan", () => {
+  const pngBytes = readFileSync("public/logo-mark.png");
+  const upload = (kind, ref, opts = {}) => {
+    const fd = new FormData();
+    fd.append("kind", kind);
+    fd.append("ref", ref);
+    fd.append("file", new Blob([pngBytes], { type: "image/png" }), "slip.png");
+    return call("/api/slips", { method: "POST", body: fd, ip: nextIp(), ...opts });
+  };
+
+  test("kasir hanya bisa membuat struk untuk transaksinya sendiri; transaksi orang lain tidak terbaca dan tidak bisa ditebak", async () => {
+    const kasir = (await login("kasiruji", "kopi-susu-tebu-77")).cookie;
+    assert.ok(kasir, "kasir uji tidak bisa login");
+    const secret = await call("/api/sales", { method: "POST", cookie: ownerCookie, ip: nextIp(), json: { pay: "Tunai", buyer: "Pembeli Rahasia Pemilik", items: [{ slug: "kulit-sambosa-large", qty: 20 }] } });
+    assert.equal(secret.status, 200);
+    const secretId = secret.data.sale.id;
+
+    // Sebelum diperbaiki: 200, dan /struk/<id> memuat nama pembeli + total transaksi pemilik.
+    const other = await upload("sale", secretId, { cookie: kasir });
+    assert.equal(other.status, 404, "kasir bisa membuat struk untuk transaksi milik orang lain");
+    const none = await upload("sale", "AFM-999999-999", { cookie: kasir });
+    assert.equal(none.status, 404);
+    assert.equal(other.data.error, none.data.error, "jawaban berbeda membocorkan ID transaksi yang ada");
+
+    // Transaksi milik kasir sendiri: boleh; pemilik (sales_all): boleh untuk semua.
+    const own = await call("/api/sales", { method: "POST", cookie: kasir, ip: nextIp(), json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1 }] } });
+    assert.equal(own.status, 200);
+    assert.equal((await upload("sale", own.data.sale.id, { cookie: kasir })).status, 200);
+    const byOwner = await upload("sale", own.data.sale.id, { cookie: ownerCookie });
+    assert.equal(byOwner.status, 200);
+    const page = await call(byOwner.data.url, { ip: nextIp() });
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(page.text, /Pembeli Rahasia Pemilik/);
+    assert.equal((await upload("sale", secretId, { cookie: ownerCookie })).status, 200, "pemilik harus tetap bisa");
+  });
+
+  test("penyimpanan struk pesanan publik dibatasi; kuitansi staf dan pemesanan tidak ikut terhenti", async () => {
+    const { createClient } = await import("@libsql/client");
+    const db = createClient({ url: `file:${DB_FILE}` });
+    const cap = 300 * 1024 * 1024;
+    await db.execute({
+      sql: `INSERT INTO slips (id, kind, ref_id, title, description, filename, width, height, data, created_at, expires_at)
+            VALUES ('ffffffffffffffffffffffff', 'order', 'CAPTEST01', 'uji', 'uji', 'uji.png', 200, 200, zeroblob(?), ?, ?)`,
+      args: [cap, new Date().toISOString(), Date.now() + 3600_000],
+    });
+    try {
+      const ip = nextIp();
+      const ord = orderBody();
+      assert.equal((await call("/api/orders", { method: "POST", json: ord, ip })).status, 200, "pemesanan berhenti saat penyimpanan struk penuh");
+      assert.equal((await upload("order", ord.ref, { ip })).status, 503, "struk pesanan publik melewati batas penyimpanan");
+      const sale = await call("/api/sales", { method: "POST", cookie: ownerCookie, ip: nextIp(), json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1 }] } });
+      assert.equal((await upload("sale", sale.data.sale.id, { cookie: ownerCookie })).status, 200, "kuitansi staf ikut diblokir");
+    } finally {
+      await db.execute("DELETE FROM slips WHERE id = 'ffffffffffffffffffffffff'");
+    }
+  });
+});
