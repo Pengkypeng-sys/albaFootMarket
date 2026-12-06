@@ -48,6 +48,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const close = useCallback(
     (result: string | null) => {
       pending?.resolve(result);
+      setValue(""); // isian (mis. password baru) tidak tertinggal di state setelah dialog ditutup
       setPending(null);
     },
     [pending],
@@ -78,7 +79,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               className="cf-card"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (ready) close(value.trim());
+                if (ready) close(o?.input?.type === "password" ? value : value.trim());
               }}
             >
               <h3>{o.title}</h3>

@@ -2,7 +2,7 @@ import { roleLabels, roles, type Role } from "@/lib/roles";
 import { logActivity } from "@/lib/server/activity";
 import { fail, guard, ok, readJson } from "@/lib/server/auth";
 import { getDb } from "@/lib/server/db";
-import { hashPassword } from "@/lib/server/password";
+import { checkPassword, hashPassword } from "@/lib/server/password";
 
 export const dynamic = "force-dynamic";
 
@@ -28,13 +28,14 @@ export async function POST(req: Request) {
 
   const body = await readJson(req);
   const username = typeof body?.username === "string" ? body.username.trim().toLowerCase() : "";
-  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  const name = typeof body?.name === "string" ? body.name.trim().slice(0, 60) : "";
   const password = typeof body?.password === "string" ? body.password : "";
   const role = body?.role as Role;
 
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) return fail(400, "Username 3–30 karakter: huruf kecil, angka, titik, strip, atau garis bawah.");
   if (!name) return fail(400, "Nama tidak boleh kosong.");
-  if (password.length < 8 || password.length > 200) return fail(400, "Password 8–200 karakter.");
+  const weak = checkPassword(password, username, name);
+  if (weak) return fail(400, weak);
   if (!roles.includes(role)) return fail(400, "Peran tidak valid.");
 
   const db = await getDb();

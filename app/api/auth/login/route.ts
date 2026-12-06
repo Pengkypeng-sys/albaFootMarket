@@ -25,8 +25,9 @@ export async function POST(req: Request) {
   const ipKey = `ip:${clientIp(req)}`;
   const userKey = `user:${username}`;
 
-  // Percobaan dihitung dulu secara atomik, baru dicek batasnya dan password diperiksa. Dengan begitu permintaan paralel
-  // tidak bisa lolos semua sebelum penghitung bertambah. Jendela tetap 10 menit sejak percobaan pertama.
+  // Percobaan dihitung dulu secara atomik (permintaan paralel tidak bisa lolos semua sebelum penghitung bertambah). Hitungan
+  // IP didahulukan: IP yang sudah lewat batas langsung ditolak TANPA menambah hitungan username, supaya satu IP tidak bisa
+  // mengunci akun pemilik dengan menembak username-nya terus-menerus. Jendela tetap 10 menit sejak percobaan pertama.
   const now = Date.now();
   const bump = (key: string) => ({
     sql: `INSERT INTO login_fails (key, count, until) VALUES (?, 1, ?)
@@ -34,10 +35,11 @@ export async function POST(req: Request) {
           RETURNING count`,
     args: [key, now + LOCK_MS, now, now, now + LOCK_MS],
   });
-  const [, ipTry, userTry] = await db.batch([{ sql: "DELETE FROM login_fails WHERE until < ?", args: [now] }, bump(ipKey), bump(userKey)], "write");
-  if (Number(ipTry.rows[0].count) > MAX_FAILS_IP || Number(userTry.rows[0].count) > MAX_FAILS_USER) {
-    return fail(429, "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.");
-  }
+  const tooMany = () => fail(429, "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.");
+  const [, ipTry] = await db.batch([{ sql: "DELETE FROM login_fails WHERE until < ?", args: [now] }, bump(ipKey)], "write");
+  if (Number(ipTry.rows[0].count) > MAX_FAILS_IP) return tooMany();
+  const userTry = await db.execute(bump(userKey));
+  if (Number(userTry.rows[0].count) > MAX_FAILS_USER) return tooMany();
 
   const res = await db.execute({
     sql: "SELECT id, username, name, role, pass_hash FROM users WHERE username = ?",

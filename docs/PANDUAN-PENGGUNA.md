@@ -121,7 +121,7 @@ Hanya **Pemilik** yang bisa mengganti password. Menu **Pengaturan** tidak tampil
 
 Menu **Pengaturan > Ganti password**: pilih **Akun**.
 
-- **Akun saya**: isi password lama dan password baru (minimal 8 karakter), **Simpan**.
+- **Akun saya**: isi password lama dan password baru (minimal 10 karakter, bukan kata umum), **Simpan**.
 - **Akun lain**: isi password baru saja, **Simpan**. Password lama akun itu tidak diperlukan. Akun tersebut keluar dari semua perangkat dan harus masuk lagi dengan password baru.
 
 Staf yang lupa atau ingin mengganti password harus meminta pemilik.
@@ -149,7 +149,7 @@ Produk yang stoknya diatur dan mencapai 0 tampil dengan foto diredupkan dan **st
 
 1. Buat database di turso.tech, salin **URL** dan **token**-nya.
 2. Push kode ke GitHub, lalu impor repo itu di Vercel.
-3. Di Vercel, **Settings > Environment Variables**, isi `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, dan `ADMIN_PASSWORD` (minimal 8 karakter; `ADMIN_USERNAME` bila tidak mau `pemilik`). Tanpa `TURSO_DATABASE_URL`, aplikasi sengaja menolak jalan di Vercel.
+3. Di Vercel, **Settings > Environment Variables**, isi `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, dan `ADMIN_PASSWORD` (minimal 10 karakter, bukan kata umum; `ADMIN_USERNAME` bila tidak mau `pemilik`). Tanpa `TURSO_DATABASE_URL`, aplikasi sengaja menolak jalan di Vercel.
 4. Deploy, buka `/admin`, login, lalu **ganti password** di Pengaturan dan **hapus `ADMIN_PASSWORD`** dari Vercel.
 5. Database online mulai kosong: katalog dan foto terisi otomatis, tetapi stok, penjualan, dan akun dari komputer lokal tidak ikut.
 6. Coba satu pesanan dari HP: kirim pesanan, cek muncul di **Pesanan**, lalu batalkan.

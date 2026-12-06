@@ -2,7 +2,7 @@ import { roleLabels, roles, type Role } from "@/lib/roles";
 import { logActivity } from "@/lib/server/activity";
 import { fail, guard, ok, readJson } from "@/lib/server/auth";
 import { getDb } from "@/lib/server/db";
-import { hashPassword } from "@/lib/server/password";
+import { checkPassword, hashPassword } from "@/lib/server/password";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
   const body = await readJson(req);
   const db = await getDb();
-  const target = (await db.execute({ sql: "SELECT role, username FROM users WHERE id = ?", args: [id] })).rows[0];
+  const target = (await db.execute({ sql: "SELECT role, username, name FROM users WHERE id = ?", args: [id] })).rows[0];
   if (!target) return fail(404, "Akun tidak ditemukan.");
 
   const sets: string[] = [];
@@ -26,7 +26,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (typeof body?.name === "string") {
     if (!body.name.trim()) return fail(400, "Nama tidak boleh kosong.");
     sets.push("name = ?");
-    args.push(body.name.trim());
+    args.push(body.name.trim().slice(0, 60));
   }
   const demote = target.role === "owner" && body?.role !== undefined && body.role !== "owner";
   if (body?.role !== undefined) {
@@ -35,7 +35,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
     args.push(body.role as string);
   }
   if (typeof body?.password === "string") {
-    if (body.password.length < 8 || body.password.length > 200) return fail(400, "Password 8–200 karakter.");
+    const weak = checkPassword(body.password, String(target.username), typeof body.name === "string" ? body.name : String(target.name));
+    if (weak) return fail(400, weak);
     sets.push("pass_hash = ?");
     args.push(await hashPassword(body.password));
   }

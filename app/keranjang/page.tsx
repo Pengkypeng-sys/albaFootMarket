@@ -76,7 +76,7 @@ export default function CartPage() {
         setHint("Gambar pesanan tersimpan. Di chat WhatsApp yang terbuka, lampirkan gambar itu lalu kirim.");
       }
       record();
-      window.open(waLink(caption), "_blank");
+      window.open(waLink(caption), "_blank", "noopener,noreferrer");
     } finally {
       setSending(false);
     }

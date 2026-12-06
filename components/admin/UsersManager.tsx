@@ -136,7 +136,7 @@ export function UsersManager({ selfId }: { selfId: number }) {
                   const next = await ask({
                     title: `Atur ulang password ${r.name}?`,
                     lines: [["Akun", `${r.name} (${r.username})`], "Akun ini keluar dari semua perangkat dan harus masuk dengan password baru."],
-                    input: { label: "Password baru (minimal 8 karakter)", type: "password", minLength: 8 },
+                    input: { label: "Password baru (minimal 10 karakter, bukan kata umum)", type: "password", minLength: 10 },
                     confirmLabel: "Atur ulang password",
                   });
                   if (next !== null) void run(() => api(`/api/users/${r.id}`, { method: "PATCH", json: { password: next } }), `Password ${r.name} diatur ulang.`);
@@ -196,8 +196,8 @@ export function UsersManager({ selfId }: { selfId: number }) {
           </select>
         </label>
         <label className="field">
-          <span>Password (min. 8 karakter)</span>
-          <input type="text" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={200} required />
+          <span>Password (min. 10 karakter, bukan kata umum)</span>
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={10} maxLength={200} autoComplete="new-password" required />
         </label>
         <button type="submit" className="btn btn-red" disabled={busy}>
           Buat akun

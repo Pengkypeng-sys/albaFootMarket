@@ -24,6 +24,8 @@ export async function GET(req: Request) {
 }
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+/** Satu baris: baris baru dan tab diratakan jadi spasi agar pembeli tidak bisa menyisipkan baris palsu ke struk atau teks WhatsApp staf. */
+const line = (v: unknown, max: number) => text(v, max).replace(/\s+/g, " ");
 
 /**
  * Catat pesanan. Publik: dipanggil keranjang saat pembeli menekan kirim ke WhatsApp (harga dari katalog server, bukan
@@ -38,9 +40,9 @@ export async function POST(req: Request) {
 
   const body = await readJson(req);
   if (!body) return fail(400, "Data pesanan tidak valid.");
-  const name = text(body.name, 80);
-  const phone = text(body.phone, 30);
-  const address = text(body.address, 300);
+  const name = line(body.name, 80);
+  const phone = line(body.phone, 30);
+  const address = line(body.address, 300);
   const note = text(body.note, 300);
   const mode = body.mode === "ambil" ? "ambil" : body.mode === "antar" ? "antar" : "";
   const ref = text(body.ref, 12).toUpperCase();

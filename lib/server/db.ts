@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import { createClient, type Client } from "@libsql/client";
 import { products as defaultProducts } from "@/data/products";
 import { customerPhoneKey } from "./customers";
-import { hashPassword } from "./password";
+import { checkPassword, hashPassword } from "./password";
 
 /**
  * Database Turso (libSQL). Tanpa TURSO_DATABASE_URL, dev lokal memakai file `.data/alba.db`.
@@ -167,8 +167,14 @@ async function migrate(db: Client) {
   }
   // Satu nomor HP = satu pelanggan. Kunci nomor (lihat `customerPhoneKey`) diisi untuk pelanggan lama, lalu dijaga unik.
   for (const r of (await db.execute("SELECT id, phone FROM customers WHERE phone <> '' AND phone_key = ''")).rows) {
-    await db.execute({ sql: "UPDATE customers SET phone_key = ? WHERE id = ?", args: [customerPhoneKey(String(r.phone)), Number(r.id)] });
+    const key = customerPhoneKey(String(r.phone));
+    if (key) await db.execute({ sql: "UPDATE customers SET phone_key = ? WHERE id = ?", args: [key, Number(r.id)] });
   }
+  // Nomor kembar dari data lama (mis. "0812…" dan "+62 812…"): hanya yang tertua memegang kunci, sisanya dikosongkan agar
+  // indeks unik di bawah tidak gagal dan menjatuhkan seluruh situs.
+  await db.execute(
+    "UPDATE customers SET phone_key = '' WHERE phone_key <> '' AND id NOT IN (SELECT MIN(id) FROM customers WHERE phone_key <> '' GROUP BY phone_key)",
+  );
   await db.execute("CREATE UNIQUE INDEX IF NOT EXISTS customers_phone_key ON customers (phone_key) WHERE phone_key <> ''");
   // Transaksi sebelum fitur pembayaran dianggap lunas pada saat transaksi; sekali saja agar piutang tidak ikut terisi.
   const done = await db.execute({ sql: "SELECT 1 FROM meta WHERE key = 'payments_backfilled'" });
@@ -177,7 +183,7 @@ async function migrate(db: Client) {
       [
         `INSERT INTO sale_payments (sale_id, at, amount, method, user_name, note)
          SELECT id, at, total, pay, user_name, 'migrasi' FROM sales WHERE id NOT IN (SELECT sale_id FROM sale_payments)`,
-        `INSERT INTO meta (key, value) VALUES ('payments_backfilled', '1')`,
+        `INSERT OR IGNORE INTO meta (key, value) VALUES ('payments_backfilled', '1')`,
       ],
       "write",
     );
@@ -193,7 +199,7 @@ async function migrate(db: Client) {
               WHERE slug = ? AND json_extract(data, '$.image') IN (${generic.map(() => "?").join(",")})`,
         args: [p.image, p.slug, ...generic],
       }));
-    await db.batch([...stmts, { sql: "INSERT INTO meta (key, value) VALUES ('real_photos_20261130', '1')", args: [] }], "write");
+    await db.batch([...stmts, { sql: "INSERT OR IGNORE INTO meta (key, value) VALUES ('real_photos_20261130', '1')", args: [] }], "write");
   }
   // Produk baru dari kode (Kunafa Kataifi, Tortilla) masuk ke katalog yang sudah berjalan, di urutan terakhir; sekali per
   // kelompok agar produk yang nanti diubah atau dihapus pemilik tidak dikembalikan. Database baru dilewati: seed() mengisinya
@@ -220,7 +226,7 @@ async function migrate(db: Client) {
                 },
               ]
             : []),
-          { sql: "INSERT INTO meta (key, value) VALUES (?, '1')", args: [flag] },
+          { sql: "INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", args: [flag] },
         ],
         "write",
       );
@@ -242,7 +248,7 @@ async function migrate(db: Client) {
           sql: "UPDATE products SET data = json_set(data, '$.category', 'pastry') WHERE json_extract(data, '$.category') IN ('kulit', 'kunafa', 'tortilla')",
           args: [],
         },
-        { sql: "INSERT INTO meta (key, value) VALUES ('pastry_20261207', '1')", args: [] },
+        { sql: "INSERT OR IGNORE INTO meta (key, value) VALUES ('pastry_20261207', '1')", args: [] },
       ],
       "write",
     );
@@ -258,7 +264,7 @@ async function seed(db: Client) {
           sql: "INSERT OR IGNORE INTO products (slug, position, data) VALUES (?, ?, ?)",
           args: [p.slug, i, JSON.stringify(p)],
         })),
-        { sql: "INSERT INTO meta (key, value) VALUES ('seeded', '1')", args: [] },
+        { sql: "INSERT OR IGNORE INTO meta (key, value) VALUES ('seeded', '1')", args: [] },
       ],
       "write",
     );
@@ -267,12 +273,13 @@ async function seed(db: Client) {
   const users = await db.execute("SELECT COUNT(*) AS n FROM users");
   if (Number(users.rows[0].n) === 0) {
     const password = process.env.ADMIN_PASSWORD;
-    if (!password || password.length < 8) {
-      console.warn("[db] Belum ada akun dan ADMIN_PASSWORD kosong atau kurang dari 8 karakter: tidak ada yang bisa login ke dashboard.");
+    const weak = password ? checkPassword(password, process.env.ADMIN_USERNAME || "pemilik", "Pemilik") : "kosong";
+    if (!password || weak) {
+      console.warn(`[db] Belum ada akun dan ADMIN_PASSWORD ${weak === "kosong" ? "kosong" : `tidak memenuhi aturan: ${weak}`}: tidak ada yang bisa login ke dashboard.`);
       return;
     }
     await db.execute({
-      sql: "INSERT INTO users (username, name, role, pass_hash, created_at) VALUES (?, ?, 'owner', ?, ?)",
+      sql: "INSERT OR IGNORE INTO users (username, name, role, pass_hash, created_at) VALUES (?, ?, 'owner', ?, ?)",
       args: [
         (process.env.ADMIN_USERNAME || "pemilik").trim().toLowerCase(),
         "Pemilik",

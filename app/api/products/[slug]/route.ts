@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ slug: string }> };
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** Nama properti bawaan JavaScript: bila dipakai sebagai kunci objek di dashboard bisa merusak ringkasan. */
+const RESERVED_SLUGS = new Set(["constructor", "prototype", "tostring", "valueof", "hasownproperty"]);
 const MAX_MORE = 7;
 
 const validCategory = (c: unknown): c is CategoryId => categories.some((x) => x.id === c && x.id !== "semua");
@@ -78,7 +80,7 @@ export async function PUT(req: Request, { params }: Ctx) {
   const user = await guard(req, "products");
   if (user instanceof Response) return user;
   const { slug } = await params;
-  if (!SLUG.test(slug) || slug.length > 80) return fail(400, "Slug tidak valid.");
+  if (!SLUG.test(slug) || slug.length > 80 || RESERVED_SLUGS.has(slug)) return fail(400, "Slug tidak valid.");
 
   const body = await readJson(req);
   if (!body || typeof body.product !== "object" || body.product === null) return fail(400, "Data produk tidak ada.");

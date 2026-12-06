@@ -132,7 +132,7 @@ const sections: Section[] = [
     title: "Akun staf",
     roles: ["owner"],
     items: [
-      { text: "**Akun Staf**: buat akun (nama, username huruf kecil, peran, password minimal 8 karakter), ganti peran, atur ulang password, atau hapus." },
+      { text: "**Akun Staf**: buat akun (nama, username huruf kecil, peran, password minimal 10 karakter dan bukan kata umum seperti \"bismillah\"), ganti peran, atur ulang password, atau hapus." },
       { text: "Peran: **Sales toko** (Pesanan, Pelanggan, Kasir, Penjualan sendiri), **Sales kanvasing** (plus harga grosir dan piutang), **Produksi** (hanya Stok), **Admin produk** (Produk & Foto dan Stok)." },
       { text: "Beri tiap orang akun sendiri. Mengganti peran atau password mengeluarkan akun itu dari semua perangkat." },
     ],

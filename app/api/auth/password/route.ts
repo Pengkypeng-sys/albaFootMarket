@@ -1,7 +1,7 @@
 import { logActivity } from "@/lib/server/activity";
 import { fail, guard, ok, readJson, startSession } from "@/lib/server/auth";
 import { getDb } from "@/lib/server/db";
-import { hashPassword, verifyPassword } from "@/lib/server/password";
+import { checkPassword, hashPassword, verifyPassword } from "@/lib/server/password";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,8 @@ export async function POST(req: Request) {
   const body = await readJson(req);
   const current = typeof body?.current === "string" ? body.current : "";
   const next = typeof body?.next === "string" ? body.next : "";
-  if (next.length < 8 || next.length > 200) return fail(400, "Password baru 8–200 karakter.");
+  const weak = checkPassword(next, user.username, user.name);
+  if (weak) return fail(400, weak);
 
   const db = await getDb();
   const res = await db.execute({ sql: "SELECT pass_hash FROM users WHERE id = ?", args: [user.id] });

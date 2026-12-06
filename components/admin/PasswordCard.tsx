@@ -76,8 +76,8 @@ export function PasswordCard({ selfId, changeOwn }: { selfId: number; changeOwn:
           </label>
         ) : null}
         <label className="field" style={{ maxWidth: 360 }}>
-          <span>Password baru (min. 8 karakter)</span>
-          <input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={8} maxLength={200} required />
+          <span>Password baru (min. 10 karakter, bukan kata umum)</span>
+          <input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={10} maxLength={200} required />
         </label>
         {msg ? (
           <p className="fine" style={{ color: msg.ok ? "#15803d" : "#dc2626", fontWeight: 700, marginTop: "-0.2rem" }}>

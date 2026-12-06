@@ -4,7 +4,8 @@ const base = process.env.NEXT_PUBLIC_SITE_URL || "https://albafootmarket.vercel.
 
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: { userAgent: "*", allow: "/" },
+    // Dashboard dan API tidak perlu muncul di mesin pencari.
+    rules: { userAgent: "*", allow: "/", disallow: ["/admin", "/login", "/api/"] },
     sitemap: `${base}/sitemap.xml`,
   };
 }
