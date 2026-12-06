@@ -62,6 +62,8 @@ function clean(slug: string, raw: Record<string, unknown>): Product | string {
   if (price) product.price = price;
   if (wholesalePrice) product.wholesalePrice = wholesalePrice;
   if (wholesaleMin) product.wholesaleMin = wholesaleMin;
+  const family = text(raw.family, 60);
+  if (family) product.family = family;
   if (raw.preorder === true) product.preorder = true;
   if (raw.featured === true) product.featured = true;
   if (more.length) product.more = more;

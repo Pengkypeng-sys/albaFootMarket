@@ -30,7 +30,8 @@ export function ConfirmSale(p: Props) {
   const cash = p.pay === "Tunai";
   const needsCheck = !cash && p.paidNow > 0;
   const [received, setReceived] = useState(false);
-  const blocked = needsCheck && !received;
+  const [checked, setChecked] = useState(false);
+  const blocked = !checked || (needsCheck && !received);
 
   return (
     <div className="rc-bg" onClick={p.saving ? undefined : p.onCancel} role="presentation">
@@ -104,6 +105,10 @@ export function ConfirmSale(p: Props) {
               </label>
             </>
           )}
+          <label className="adm-check cf-check">
+            <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+            <span>Saya sudah memeriksa barang, jumlah, dan total di atas dan sudah benar</span>
+          </label>
         </div>
 
         <div className="rc-actions cf-actions">

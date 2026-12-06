@@ -971,6 +971,26 @@ body:has(.adm-shell) {
   gap: 0.35rem;
 }
 
+.adm-stk {
+  flex-wrap: wrap;
+}
+
+/* tombol Simpan stok: lebar mengikuti teks (bukan kotak 34 px milik + dan −) */
+.adm-stk button.btn:not(.link-btn) {
+  display: inline-flex;
+  width: auto;
+  padding: 0 0.9rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.adm-stk button.btn-red:not(.link-btn),
+.adm-stk button.btn-red:not(.link-btn):hover:not(:disabled) {
+  border-color: var(--a-red);
+  background: var(--a-red);
+  color: #fff;
+}
+
 .adm-stk button:not(.link-btn) {
   display: grid;
   place-items: center;
@@ -2652,6 +2672,50 @@ body:has(.adm-shell) {
   white-space: nowrap;
 }
 
+.pn-list {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.pn-sec {
+  border: 1px solid var(--a-line, #ece4dc);
+  border-radius: 12px;
+  background: #fffaf5;
+}
+
+.pn-sec summary {
+  cursor: pointer;
+  padding: 0.75rem 1rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.pn-sec[open] summary {
+  border-bottom: 1px solid var(--a-line, #ece4dc);
+}
+
+.pn-intro {
+  margin: 0.7rem 1rem 0;
+  color: var(--a-muted);
+  font-size: 0.85rem;
+}
+
+.pn-sec ul {
+  margin: 0;
+  padding: 0.7rem 1rem 0.9rem 2.2rem;
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.pn-sec code {
+  padding: 0.05rem 0.35rem;
+  border-radius: 6px;
+  background: #f1e8de;
+  font-size: 0.82rem;
+}
+
 .um-actions {
   display: flex;
   align-items: center;
@@ -3621,6 +3685,12 @@ body:has(.adm-shell) {
 
 .cf-actions .btn:first-child {
   grid-column: auto;
+}
+
+.cf-actions .btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
 }
 
 .qr-modal {

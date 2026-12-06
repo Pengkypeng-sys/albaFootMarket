@@ -8,6 +8,7 @@ import { customerDiscount, phoneKey, type Customer } from "@/lib/customers";
 import { PAYMENTS } from "@/lib/payments";
 import { dayKey, LOW_STOCK, saleTotal, useSales, type Delivery, type SaleInput, type SaleItem } from "@/lib/sales";
 import { ChartCard, Columns, Kpi } from "./Charts";
+import { useConfirm } from "./Confirm";
 import { ConfirmSale } from "./ConfirmSale";
 import { QrisModal, useQris } from "./Qris";
 import "./Kasir-charts.css";
@@ -39,6 +40,7 @@ export function Kasir({
   prefill: KasirPrefill | null;
   onPrefillDone: () => void;
 }) {
+  const ask = useConfirm();
   const [qty, setQty] = useState<Record<string, number>>({});
   const [buyer, setBuyer] = useState("");
   const [phone, setPhone] = useState("");
@@ -373,8 +375,14 @@ export function Kasir({
               type="button"
               className="link-btn"
               style={{ color: "var(--red)" }}
-              onClick={() => {
-                if (confirm("Kosongkan semua isian transaksi ini?")) reset();
+              onClick={async () => {
+                const picked = await ask({
+                  title: "Kosongkan semua isian?",
+                  lines: [`${items.length} barang dan semua isian pembeli di kasir akan dihapus (belum ada transaksi yang tersimpan).`],
+                  confirmLabel: "Kosongkan",
+                  danger: true,
+                });
+                if (picked !== null) reset();
               }}
             >
               Kosongkan semua

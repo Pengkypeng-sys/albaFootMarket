@@ -25,13 +25,14 @@ export function Fridge() {
     setCurrent((i) => (i < featured.length - 1 ? i + 1 : 0));
   }, [featured.length]);
 
-  // Otomatis bergeser pelan setiap 5 detik agar interaktif, pause saat hover/interaksi
+  // Produk hanya berganti saat pintu terbuka (otomatis tiap 5 detik, berhenti saat hover/interaksi); pintu tertutup = tidak berubah.
   useEffect(() => {
+    if (!open) return;
     timerRef.current = setInterval(next, 5000);
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [next]);
+  }, [next, open]);
 
   const pauseAuto = () => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -39,10 +40,11 @@ export function Fridge() {
 
   const resumeAuto = () => {
     if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(next, 5000);
+    if (open) timerRef.current = setInterval(next, 5000);
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (!open) return;
     pauseAuto();
     touchStartX.current = e.touches[0].clientX;
   };
@@ -52,6 +54,7 @@ export function Fridge() {
   };
 
   const handleTouchEnd = () => {
+    if (!open) return;
     if (touchStartX.current !== null && touchEndX.current !== null) {
       const diff = touchStartX.current - touchEndX.current;
       if (diff > 35) {
@@ -89,6 +92,8 @@ export function Fridge() {
             <button
               type="button"
               className="fr-slide-nav fr-slide-prev"
+              disabled={!open}
+              tabIndex={open ? 0 : -1}
               onClick={() => {
                 prev();
                 pauseAuto();
@@ -102,6 +107,8 @@ export function Fridge() {
             <button
               type="button"
               className="fr-slide-nav fr-slide-next"
+              disabled={!open}
+              tabIndex={open ? 0 : -1}
               onClick={() => {
                 next();
                 pauseAuto();
@@ -125,7 +132,7 @@ export function Fridge() {
                     <Link
                       href={`/produk/${p.slug}`}
                       className="fr-spotlight-link"
-                      tabIndex={isActive ? 0 : -1}
+                      tabIndex={isActive && open ? 0 : -1}
                     >
                       <div className="fr-spotlight-img-wrap">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -165,6 +172,8 @@ export function Fridge() {
                   type="button"
                   className="fr-dot"
                   data-active={i === current}
+                  disabled={!open}
+                  tabIndex={open ? 0 : -1}
                   onClick={() => {
                     setCurrent(i);
                     pauseAuto();

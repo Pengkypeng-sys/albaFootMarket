@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { formatRp } from "@/data/products";
 import { api } from "@/lib/api";
 import { customerTypeLabels, phoneKey, type Customer, type CustomerType } from "@/lib/customers";
+import { useConfirm } from "./Confirm";
 import { ChartCard, Columns, DonutLegend, HBars, Kpi } from "./Charts";
 
 type Draft = { id: number | null; name: string; phone: string; address: string; type: CustomerType; discountPct: string; note: string };
@@ -24,6 +25,7 @@ export function CustomersManager({
   canDiscount: boolean;
   canDelete: boolean;
 }) {
+  const ask = useConfirm();
   const [draft, setDraft] = useState<Draft>(blank);
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<"" | CustomerType>("");
@@ -101,6 +103,19 @@ export function CustomersManager({
       ...(canDiscount ? { discountPct: pct } : {}),
     };
     const done = draft.id === null ? `${draft.name} ditambahkan.` : `${draft.name} disimpan.`;
+    const picked = await ask({
+      title: draft.id === null ? "Tambah pelanggan?" : `Simpan perubahan ${draft.name}?`,
+      lines: [
+        ["Nama", draft.name.trim()],
+        ["No. HP", draft.phone.trim() || "-"],
+        ["Alamat", draft.address.trim() || "-"],
+        ["Jenis", customerTypeLabels[draft.type]],
+        ["Diskon otomatis", `${pct}%`],
+        ["Catatan", draft.note.trim() || "-"],
+      ],
+      confirmLabel: draft.id === null ? "Tambah pelanggan" : "Simpan perubahan",
+    });
+    if (picked === null) return;
     const url = draft.id === null ? "/api/customers" : `/api/customers/${draft.id}`;
     if (await run(() => api(url, { method: draft.id === null ? "POST" : "PUT", json }), done)) setDraft(blank);
   };
@@ -247,8 +262,14 @@ export function CustomersManager({
                     type="button"
                     className="link-btn pm-del-btn"
                     disabled={busy}
-                    onClick={() => {
-                      if (confirm(`Hapus pelanggan ${c.name}? Transaksi lamanya tetap ada.`)) void run(() => api(`/api/customers/${c.id}`, { method: "DELETE" }), `${c.name} dihapus.`);
+                    onClick={async () => {
+                      const picked = await ask({
+                        title: `Hapus pelanggan ${c.name}?`,
+                        lines: [["Nama", c.name], ["No. HP", c.phone || "-"], "Transaksi lamanya tetap ada, hanya tidak lagi terhubung ke pelanggan ini."],
+                        confirmLabel: "Hapus pelanggan",
+                        danger: true,
+                      });
+                      if (picked !== null) void run(() => api(`/api/customers/${c.id}`, { method: "DELETE" }), `${c.name} dihapus.`);
                     }}
                   >
                     Hapus

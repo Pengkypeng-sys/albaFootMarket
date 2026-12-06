@@ -8,9 +8,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "/lokasi" },
 };
 
-const q = encodeURIComponent(contact.mapsQuery);
-const embed = `https://www.google.com/maps?q=${q}&output=embed`;
-const route = `https://www.google.com/maps/dir/?api=1&destination=${q}`;
+const point = `${contact.maps.lat},${contact.maps.lng}`;
+const embed = `https://www.google.com/maps?q=${point}&output=embed`;
+const route = `https://www.google.com/maps/dir/?api=1&destination=${point}`;
 
 export default function LokasiPage() {
   return (
@@ -24,6 +24,9 @@ export default function LokasiPage() {
           <div className="buy" style={{ marginTop: "1.2rem" }}>
             <a className="btn btn-red" href={route} target="_blank" rel="noopener noreferrer">
               Rute
+            </a>
+            <a className="btn" href={contact.maps.url} target="_blank" rel="noopener noreferrer">
+              Buka di Google Maps
             </a>
             <a className="btn" href={waLink("Halo Alba Food Market, saya mau tanya.")}>
               WhatsApp

@@ -22,13 +22,16 @@ import { ProductManager } from "./ProductManager";
 import { SalesView } from "./SalesView";
 import { UsersManager } from "./UsersManager";
 import { ActivityView } from "./ActivityView";
+import { AboutEditor } from "./AboutEditor";
+import { ConfirmProvider, useConfirm } from "./Confirm";
+import { Panduan } from "./Panduan";
 import { useOrders } from "./useOrders";
 import { StockHistory } from "./StockHistory";
 import { QrisCard } from "./Qris";
 import { PasswordCard } from "./PasswordCard";
 import { formatWaktu, Receipt } from "./Receipt";
 
-type Tab = "overview" | "orders" | "pelanggan" | "products" | "kasir" | "terjual" | "stok" | "akun" | "aktivitas" | "settings";
+type Tab = "overview" | "orders" | "pelanggan" | "products" | "kasir" | "terjual" | "stok" | "akun" | "aktivitas" | "settings" | "tentang" | "panduan";
 
 /** `needs`: tab tampil bila peran punya salah satu izin; kosong = semua akun. */
 const tabs: { id: Tab; label: string; icon: IconName; needs: Perm[] }[] = [
@@ -42,6 +45,8 @@ const tabs: { id: Tab; label: string; icon: IconName; needs: Perm[] }[] = [
   { id: "akun", label: "Akun Staf", icon: "users", needs: ["users"] },
   { id: "aktivitas", label: "Aktivitas", icon: "pulse", needs: ["activity"] },
   { id: "settings", label: "Pengaturan", icon: "gear", needs: ["users"] },
+  { id: "tentang", label: "Tentang Toko", icon: "store", needs: ["users"] },
+  { id: "panduan", label: "Panduan", icon: "help", needs: [] },
 ];
 
 /** Dashboard staf: kasir + kuitansi, ringkasan, daftar terjual, stok, produk, akun. Menu mengikuti peran akun. */
@@ -109,6 +114,7 @@ export function Admin() {
   });
 
   return (
+    <ConfirmProvider>
     <div className="adm-layout adm-shell">
       {/* Sidebar Navigasi di Sebelah Kiri */}
       <aside className={`adm-sidebar ${mobileNavOpen ? "adm-sidebar-open" : ""}`} aria-label="Menu Dashboard">
@@ -293,12 +299,17 @@ export function Admin() {
           {tab === "settings" ? (
             <SettingsView auth={auth} sales={sales} orders={ordersApi.orders} stock={stock} canBackup={can(role, "sales_all")} />
           ) : null}
+
+          {tab === "tentang" ? <AboutEditor /> : null}
+
+          {tab === "panduan" ? <Panduan role={role} /> : null}
         </div>
       </main>
 
       {/* Pop-up Kuitansi */}
       {shown ? <Receipt sale={shown} onClose={() => setShown(null)} /> : null}
     </div>
+    </ConfirmProvider>
   );
 }
 
@@ -478,38 +489,7 @@ function Stok({
                   terjual {soldBy[p.slug] ?? 0}
                 </small>
               </span>
-              <span className="adm-stk" data-low={n !== undefined && n <= LOW_STOCK}>
-                <button
-                  type="button"
-                  aria-label={`Kurangi stok ${p.name}`}
-                  disabled={n === undefined}
-                  onClick={() => onSet(p.slug, Math.max(0, (n ?? 0) - 1))}
-                >
-                  −
-                </button>
-                <StockField
-                  value={n}
-                  label={`Stok ${p.name}`}
-                  onCommit={(q) => onSet(p.slug, q)}
-                />
-                <button
-                  type="button"
-                  aria-label={`Tambah stok ${p.name}`}
-                  onClick={() => onSet(p.slug, (n ?? 0) + 1)}
-                >
-                  +
-                </button>
-                {has && (
-                  <button
-                    className="link-btn"
-                    type="button"
-                    onClick={() => onSet(p.slug, null)}
-                    title="Hapus angka stok (tidak dilacak)"
-                  >
-                    Lepas
-                  </button>
-                )}
-              </span>
+              <StockControl name={p.name} value={n} tracked={has} onSave={(qty) => onSet(p.slug, qty)} />
               <button className="link-btn" type="button" onClick={() => setHistory(p.slug)} title="Lihat siapa yang mengubah stok produk ini">
                 Riwayat
               </button>
@@ -525,27 +505,68 @@ function Stok({
   );
 }
 
-/** Kolom stok yang menyimpan saat selesai diketik, agar riwayat tidak penuh perubahan setengah jadi. */
-function StockField({ value, label, onCommit }: { value: number | undefined; label: string; onCommit: (qty: number | null) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => {
-    if (draft === null) return;
-    const qty = draft === "" ? null : Number(draft);
-    setDraft(null);
-    if (qty !== (value ?? null)) onCommit(qty);
+/**
+ * Kontrol stok satu produk. Tombol + / − dan angka hanya mengubah angka sementara; **Simpan** menampilkan ringkasan
+ * perubahan dan baru tersimpan setelah dicentang, jadi menekan + beberapa kali tidak memunculkan beberapa konfirmasi.
+ */
+function StockControl({ name, value, tracked, onSave }: { name: string; value: number | undefined; tracked: boolean; onSave: (qty: number | null) => void }) {
+  const ask = useConfirm();
+  // undefined = tidak ada perubahan tertunda; null = angka dikosongkan (belum diatur).
+  const [pending, setPending] = useState<number | null | undefined>(undefined);
+  const shown = pending === undefined ? (value ?? null) : pending;
+  const dirty = pending !== undefined && pending !== (value ?? null);
+  const label = (n: number | null | undefined) => (n === null || n === undefined ? "belum diatur" : String(n));
+
+  const save = async (next: number | null) => {
+    const ok = await ask({
+      title: "Ubah stok",
+      lines: [
+        ["Produk", name],
+        ["Stok", `${label(value)} → ${label(next)}`],
+      ],
+      confirmLabel: "Simpan stok",
+    });
+    if (ok === null) return;
+    onSave(next);
+    setPending(undefined);
   };
+
   return (
-    <input
-      inputMode="numeric"
-      aria-label={label}
-      placeholder="—"
-      value={draft ?? value ?? ""}
-      onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-      }}
-    />
+    <span className="adm-stk" data-low={value !== undefined && value <= LOW_STOCK} data-dirty={dirty}>
+      <button type="button" aria-label={`Kurangi stok ${name}`} disabled={shown === null} onClick={() => setPending(Math.max(0, (shown ?? 0) - 1))}>
+        −
+      </button>
+      <input
+        inputMode="numeric"
+        aria-label={`Stok ${name}`}
+        placeholder="—"
+        value={shown ?? ""}
+        onChange={(e) => {
+          const d = e.target.value.replace(/\D/g, "");
+          setPending(d === "" ? null : Number(d));
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && dirty) void save(pending ?? null);
+        }}
+      />
+      <button type="button" aria-label={`Tambah stok ${name}`} onClick={() => setPending((shown ?? 0) + 1)}>
+        +
+      </button>
+      {dirty ? (
+        <>
+          <button className="btn btn-red btn-sm" type="button" onClick={() => void save(pending ?? null)}>
+            Simpan
+          </button>
+          <button className="link-btn" type="button" onClick={() => setPending(undefined)}>
+            Batal
+          </button>
+        </>
+      ) : tracked ? (
+        <button className="link-btn" type="button" onClick={() => void save(null)} title="Hapus angka stok (tidak dilacak)">
+          Lepas
+        </button>
+      ) : null}
+    </span>
   );
 }
 

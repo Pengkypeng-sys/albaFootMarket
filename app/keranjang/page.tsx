@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CartLines, CartTotal } from "@/components/CartLines";
 import { newOrderRef, orderMessage, useCart, type OrderForm } from "@/lib/cart";
+import { OrderReview } from "@/components/OrderReview";
 import { orderImage } from "@/lib/orderImage";
 import { waLink } from "@/lib/brand";
 
@@ -14,6 +15,7 @@ export default function CartPage() {
   // Kode dibuat di browser (bukan saat render server) agar tidak berbeda antara server dan klien.
   const [ref, setRef] = useState("");
   const [sending, setSending] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [hint, setHint] = useState("");
   useEffect(() => setRef(newOrderRef()), []);
 
@@ -128,7 +130,7 @@ export default function CartPage() {
               Catatan
               <textarea value={form.note} onChange={(e) => set({ note: e.target.value })} />
             </label>
-            <button type="button" className="btn btn-red btn-block" disabled={!valid || sending} onClick={send}>
+            <button type="button" className="btn btn-red btn-block" disabled={!valid || sending} onClick={() => setReviewing(true)}>
               {sending ? "Menyiapkan gambar…" : "Kirim pesanan via WhatsApp"}
             </button>
             <p className="fine">
@@ -138,6 +140,18 @@ export default function CartPage() {
                   : `Isi nama${form.mode === "antar" ? " dan alamat antar" : ""} dulu agar pesanan bisa dikirim.`)}
             </p>
           </form>
+          {reviewing ? (
+            <OrderReview
+              items={items}
+              form={form}
+              total={total}
+              onClose={() => setReviewing(false)}
+              onConfirm={() => {
+                setReviewing(false);
+                void send();
+              }}
+            />
+          ) : null}
         </div>
       )}
     </section>

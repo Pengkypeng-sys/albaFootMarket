@@ -6,6 +6,7 @@ import { parseOrderMessage } from "@/lib/cart";
 import { ORDER_STATUSES, orderLabels, type Order, type OrderStatus } from "@/lib/orders";
 import { dayKey } from "@/lib/sales";
 import { ChartCard, Columns, DonutLegend, HBars, Kpi } from "./Charts";
+import { useConfirm } from "./Confirm";
 import { formatWaktu } from "./Receipt";
 
 type Filter = "aktif" | "po" | "semua" | OrderStatus;
@@ -129,6 +130,7 @@ export function OrdersManager({
   onProcess: (o: Order) => void;
   onReload: () => Promise<void>;
 }) {
+  const ask = useConfirm();
   const [filter, setFilter] = useState<Filter>("aktif");
   const [pasted, setPasted] = useState("");
   const [info, setInfo] = useState<{ ok: boolean; text: string } | null>(null);
@@ -142,6 +144,17 @@ export function OrdersManager({
       setInfo({ ok: false, text: "Kode pesanan tidak ditemukan. Tempel seluruh pesan WhatsApp dari pelanggan." });
       return;
     }
+    const picked = await ask({
+      title: "Catat pesanan dari pesan WhatsApp?",
+      lines: [
+        ["Nama", p.name || "-"],
+        ["No. HP", p.phone || "-"],
+        ["Ambil/antar", p.mode === "antar" ? `Antar: ${p.address || "-"}` : "Ambil di toko"],
+        ...p.items.map((i): [string, string] => [i.slug, `${i.qty} pack`]),
+      ],
+      confirmLabel: "Catat pesanan",
+    });
+    if (picked === null) return;
     try {
       const o = await onCreate({
         ref: p.ref || undefined,
@@ -225,6 +238,7 @@ function OrderCard({
   onPatch: (id: string, body: Partial<Pick<Order, "status" | "deposit" | "pickupDate" | "note">>) => Promise<Order>;
   onProcess: (o: Order) => void;
 }) {
+  const ask = useConfirm();
   const [deposit, setDeposit] = useState(o.deposit ? String(o.deposit) : "");
   const [date, setDate] = useState(o.pickupDate);
   const [busy, setBusy] = useState(false);
@@ -257,7 +271,15 @@ function OrderCard({
           value={o.status}
           disabled={busy || Boolean(o.saleId)}
           aria-label={`Status ${o.id}`}
-          onChange={(e) => void run({ status: e.target.value as OrderStatus })}
+          onChange={async (e) => {
+            const next = e.target.value as OrderStatus;
+            const picked = await ask({
+              title: `Ubah status ${o.id}?`,
+              lines: [["Pesanan", `${o.id} · ${o.name}`], ["Status", `${orderLabels[o.status]} → ${orderLabels[next]}`]],
+              confirmLabel: "Ubah status",
+            });
+            if (picked !== null) void run({ status: next });
+          }}
         >
           {ORDER_STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -328,7 +350,20 @@ function OrderCard({
               className="btn btn-sm"
               type="button"
               disabled={busy}
-              onClick={() => void run({ deposit: Number(deposit.replace(/\D/g, "")) || 0, pickupDate: date })}
+              onClick={async () => {
+                const nextDeposit = Number(deposit.replace(/\D/g, "")) || 0;
+                const picked = await ask({
+                  title: `Simpan DP dan tanggal ${o.id}?`,
+                  lines: [
+                    ["Pesanan", `${o.id} · ${o.name}`],
+                    ["DP", `${formatRp(o.deposit)} → ${formatRp(nextDeposit)}`],
+                    ["Tanggal ambil/kirim", `${o.pickupDate || "-"} → ${date || "-"}`],
+                    "DP dihitung sebagai uang yang sudah diterima saat pesanan diproses di Kasir.",
+                  ],
+                  confirmLabel: "Simpan",
+                });
+                if (picked !== null) void run({ deposit: nextDeposit, pickupDate: date });
+              }}
             >
               Simpan
             </button>
@@ -348,8 +383,14 @@ function OrderCard({
             type="button"
             style={{ color: "var(--red)" }}
             disabled={busy}
-            onClick={() => {
-              if (confirm(`Batalkan pesanan ${o.id}?`)) void run({ status: "batal" });
+            onClick={async () => {
+              const picked = await ask({
+                title: `Batalkan pesanan ${o.id}?`,
+                lines: [["Pesanan", `${o.id} · ${o.name}`], ["Perkiraan", formatRp(o.totalEst)], o.deposit > 0 ? `DP ${formatRp(o.deposit)} yang sudah diterima harus dikembalikan manual.` : "Pesanan ditandai Batal."],
+                confirmLabel: "Batalkan pesanan",
+                danger: true,
+              });
+              if (picked !== null) void run({ status: "batal" });
             }}
           >
             Batalkan pesanan

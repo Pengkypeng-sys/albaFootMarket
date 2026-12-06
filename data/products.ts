@@ -6,7 +6,7 @@
  */
 
 export type CategoryId =
-  | "kulit"
+  | "pastry"
   | "sambosa"
   | "kebab"
   | "canai"
@@ -23,6 +23,11 @@ export type Product = {
   slug: string;
   name: string;
   category: CategoryId;
+  /**
+   * Nama keluarga produk dalam satu kategori (mis. "Tortilla" di kategori Pastry). Produk dengan keluarga yang sama
+   * tampil satu kartu "Pilih Rasa". Kosong: digabung per kategori bila kategorinya ada di `VARIANT_CATEGORIES`.
+   */
+  family?: string;
   /** Isi/ukuran per kemasan, mis. "Isi 10". */
   pack?: string;
   /** Rasa/isi sesuai nama produk; kosong bila tidak berlaku (mis. kulit). */
@@ -59,7 +64,7 @@ const minumanImg = "/products/minuman.svg";
 
 export const categories: { id: CategoryId | "semua"; label: string }[] = [
   { id: "semua", label: "Semua" },
-  { id: "kulit", label: "Kulit sambosa" },
+  { id: "pastry", label: "Pastry" },
   { id: "sambosa", label: "Sambosa" },
   { id: "kebab", label: "Kebab" },
   { id: "canai", label: "Roti canai" },
@@ -75,7 +80,8 @@ export const products: Product[] = [
   {
     slug: "kulit-sambosa-large",
     name: "Kulit Sambosa Large",
-    category: "kulit",
+    category: "pastry",
+    family: "Kulit Sambosa",
     pack: "Isi 50",
     summary: "Ukuran large.",
     price: 45000,
@@ -87,7 +93,8 @@ export const products: Product[] = [
   {
     slug: "kulit-sambosa-medium",
     name: "Kulit Sambosa Medium",
-    category: "kulit",
+    category: "pastry",
+    family: "Kulit Sambosa",
     pack: "Isi 50",
     summary: "Ukuran medium.",
     price: 37500,
@@ -98,7 +105,8 @@ export const products: Product[] = [
   {
     slug: "kulit-sambosa-small",
     name: "Kulit Sambosa Small",
-    category: "kulit",
+    category: "pastry",
+    family: "Kulit Sambosa",
     pack: "Isi 50 (2 pack @ 25 lembar)",
     summary: "Ukuran small.",
     price: 35000,
@@ -212,7 +220,7 @@ export const products: Product[] = [
     flavor: "Original",
     summary: "Roti canai beku. Tinggal panaskan.",
     price: 30000,
-    keywords: "roti canai cane prata paratha original beku frozen sarapan",
+    keywords: "roti canai chane cane prata paratha original beku frozen sarapan",
     featured: true,
     image: "/products/roti-canai-original.jpg",
     imageAlt: "Roti canai",
@@ -225,7 +233,7 @@ export const products: Product[] = [
     flavor: "Susu",
     summary: "Roti canai beku rasa susu.",
     price: 32500,
-    keywords: "roti canai cane prata paratha susu milk beku frozen",
+    keywords: "roti canai chane cane prata paratha susu milk beku frozen",
     image: canaiImg,
     imageAlt: "Roti canai",
   },
@@ -241,6 +249,90 @@ export const products: Product[] = [
     featured: true,
     image: "/products/onde-onde-asli.jpg",
     imageAlt: "Onde-onde frozen dalam kemasan",
+  },
+  {
+    slug: "kunafa-kataifi-250",
+    name: "Kunafa Kataifi 250 g",
+    category: "pastry",
+    family: "Kunafa Kataifi",
+    pack: "250 g",
+    summary: "Kunafa kataifi kemasan 250 g.",
+    // Harga belum diberi pemilik: tampil "Tanya harga" dan belum bisa dijual di Kasir sampai diisi di Produk & Foto.
+    keywords: "kunafa kunafah knafeh kataifi kadayif dessert timur tengah 250g 250 gram",
+    image: "/products/foto-segera.svg",
+    imageAlt: "Foto Kunafa Kataifi 250 g segera hadir",
+  },
+  {
+    slug: "kunafa-kataifi-500",
+    name: "Kunafa Kataifi 500 g",
+    category: "pastry",
+    family: "Kunafa Kataifi",
+    pack: "500 g",
+    summary: "Kunafa kataifi kemasan 500 g.",
+    // Harga belum diberi pemilik: tampil "Tanya harga" dan belum bisa dijual di Kasir sampai diisi di Produk & Foto.
+    keywords: "kunafa kunafah knafeh kataifi kadayif dessert timur tengah 500g 500 gram",
+    image: "/products/foto-segera.svg",
+    imageAlt: "Foto Kunafa Kataifi 500 g segera hadir",
+  },
+  {
+    slug: "kunafa-kataifi-1000",
+    name: "Kunafa Kataifi 1000 g",
+    category: "pastry",
+    family: "Kunafa Kataifi",
+    pack: "1000 g",
+    summary: "Kunafa kataifi kemasan 1000 g.",
+    // Harga belum diberi pemilik: tampil "Tanya harga" dan belum bisa dijual di Kasir sampai diisi di Produk & Foto.
+    keywords: "kunafa kunafah knafeh kataifi kadayif dessert timur tengah 1000g 1000 gram",
+    image: "/products/foto-segera.svg",
+    imageAlt: "Foto Kunafa Kataifi 1000 g segera hadir",
+  },
+  {
+    slug: "tortilla-16",
+    name: "Tortilla 16 cm",
+    category: "pastry",
+    family: "Tortilla",
+    pack: "16 cm",
+    summary: "Tortilla diameter 16 cm.",
+    // Harga belum diberi pemilik: tampil "Tanya harga" dan belum bisa dijual di Kasir sampai diisi di Produk & Foto.
+    keywords: "tortilla tortila wrap kulit kebab burrito 16cm 16 cm",
+    image: "/products/foto-segera.svg",
+    imageAlt: "Foto Tortilla 16 cm segera hadir",
+  },
+  {
+    slug: "tortilla-19",
+    name: "Tortilla 19 cm",
+    category: "pastry",
+    family: "Tortilla",
+    pack: "19 cm",
+    summary: "Tortilla diameter 19 cm.",
+    // Harga belum diberi pemilik: tampil "Tanya harga" dan belum bisa dijual di Kasir sampai diisi di Produk & Foto.
+    keywords: "tortilla tortila wrap kulit kebab burrito 19cm 19 cm",
+    image: "/products/foto-segera.svg",
+    imageAlt: "Foto Tortilla 19 cm segera hadir",
+  },
+  {
+    slug: "tortilla-22",
+    name: "Tortilla 22 cm",
+    category: "pastry",
+    family: "Tortilla",
+    pack: "22 cm",
+    summary: "Tortilla diameter 22 cm.",
+    // Harga belum diberi pemilik: tampil "Tanya harga" dan belum bisa dijual di Kasir sampai diisi di Produk & Foto.
+    keywords: "tortilla tortila wrap kulit kebab burrito 22cm 22 cm",
+    image: "/products/foto-segera.svg",
+    imageAlt: "Foto Tortilla 22 cm segera hadir",
+  },
+  {
+    slug: "tortilla-25",
+    name: "Tortilla 25 cm",
+    category: "pastry",
+    family: "Tortilla",
+    pack: "25 cm",
+    summary: "Tortilla diameter 25 cm.",
+    // Harga belum diberi pemilik: tampil "Tanya harga" dan belum bisa dijual di Kasir sampai diisi di Produk & Foto.
+    keywords: "tortilla tortila wrap kulit kebab burrito 25cm 25 cm",
+    image: "/products/foto-segera.svg",
+    imageAlt: "Foto Tortilla 25 cm segera hadir",
   },
   {
     slug: "teh-rempah-adheni",
@@ -331,6 +423,60 @@ export const products: Product[] = [
     imageAlt: "Kurma untuk Ramadan",
   },
 ];
+
+/**
+ * Kategori yang isinya satu produk dengan pilihan rasa (Sambosa Daging/Ayam/…): digabung satu kartu "Pilih Rasa", bukan
+ * satu kartu per varian. Kategori lain (minuman, camilan) berisi produk yang namanya memang berbeda. Kategori campuran
+ * seperti Pastry menggabung per keluarga lewat `Product.family` (Kulit Sambosa, Kunafa Kataifi, Tortilla).
+ */
+export const VARIANT_CATEGORIES: readonly CategoryId[] = ["sambosa", "kebab", "canai"];
+
+/** Kunci penggabungan kartu: keluarga produk, atau kategori bila kategorinya khusus varian; null = tidak digabung. */
+export function groupKey(p: Product): string | null {
+  if (p.family) return `${p.category}/${p.family}`;
+  return VARIANT_CATEGORIES.includes(p.category) ? p.category : null;
+}
+
+/** Judul kartu kelompok: nama keluarga, atau nama kategori. */
+export function groupTitle(p: Product): string {
+  return p.family ?? categories.find((c) => c.id === p.category)?.label ?? p.name;
+}
+
+/** Satu kartu di daftar produk: produk tunggal, atau kelompok varian (`group`) dengan `product` sebagai wakilnya. */
+export type Listing = { product: Product; group?: Product[] };
+
+/** Ringkas daftar menjadi kartu: produk sekeluarga digabung satu kartu di posisi kemunculan pertama. */
+export function groupVariants(list: Product[]): Listing[] {
+  const out: Listing[] = [];
+  const byKey = new Map<string, Listing>();
+  for (const p of list) {
+    const key = groupKey(p);
+    if (key === null) {
+      out.push({ product: p });
+      continue;
+    }
+    const seen = byKey.get(key);
+    if (seen) seen.group = [...(seen.group ?? [seen.product]), p];
+    else {
+      const l: Listing = { product: p };
+      byKey.set(key, l);
+      out.push(l);
+    }
+  }
+  return out;
+}
+
+/**
+ * Label pilihan varian: rasa bila ada, selain itu bagian nama yang membedakan dari saudaranya
+ * ("Kulit Sambosa Large" -> "Large", "Tortilla 16 cm" -> "16 cm").
+ */
+export function variantLabel(p: Product, siblings: Product[]): string {
+  if (p.flavor) return p.flavor;
+  const words = p.name.split(" ");
+  let n = 0;
+  while (n < words.length - 1 && siblings.every((s) => s.name.split(" ")[n]?.toLowerCase() === words[n].toLowerCase())) n++;
+  return words.slice(n).join(" ") || p.pack || p.name;
+}
 
 export function getProduct(slug: string) {
   return products.find((p) => p.slug === slug);

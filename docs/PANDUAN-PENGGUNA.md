@@ -4,14 +4,39 @@ Untuk pemilik dan staf. Buka `/admin` di alamat website, login dengan akun masin
 
 | Peran | Menu |
 |---|---|
-| Pemilik | Ringkasan, Pesanan, Produk & Foto, Kasir, Penjualan, Stok, Akun Staf, Aktivitas, Pengaturan |
-| Sales toko | Pesanan, Kasir, Penjualan (transaksinya sendiri) |
+| Pemilik | Ringkasan, Pesanan, Pelanggan, Produk & Foto, Kasir, Penjualan, Stok, Akun Staf, Aktivitas, Pengaturan, Tentang Toko |
+| Sales toko | Pesanan, Pelanggan, Kasir, Penjualan (transaksinya sendiri) |
 | Sales kanvasing | Seperti Sales toko, plus **Harga grosir** dan **Dibayar** (piutang) di Kasir |
 | Produksi | Stok (dengan riwayat) |
+| Admin produk | Produk & Foto, Stok |
+
+Semua peran juga punya menu **Panduan** di dashboard: isinya versi ringkas dari dokumen ini, hanya bagian yang relevan dengan peran akun yang sedang masuk (`components/admin/Panduan.tsx`).
 
 Akun pemilik pertama dibuat dari `ADMIN_USERNAME` dan `ADMIN_PASSWORD` saat pemasangan. Ganti password-nya setelah login pertama.
 
+**Konfirmasi dengan centang.** Setiap tindakan yang mengubah data (simpan atau hapus produk, ubah stok, simpan pelanggan, buat atau ubah akun, ganti password, ubah status atau DP pesanan, catat pembayaran, batalkan transaksi atau pesanan, ubah QRIS atau halaman Tentang, simpan transaksi di Kasir) menampilkan ringkasan perubahan lebih dulu. Tombol lanjut baru aktif setelah kotak **"Saya sudah memeriksa data di atas dan sudah benar"** dicentang; tindakan berbahaya (hapus, batalkan) diberi peringatan merah, dan pembatalan transaksi meminta alasan. Di menu **Stok**, **+ / −** hanya mengubah angka sementara sampai **Simpan** ditekan. Komponennya `components/admin/Confirm.tsx` (`useConfirm`); tindakan baru di dashboard sebaiknya memakainya juga.
+
 **Halaman awal dan refresh.** Setelah login, dashboard langsung membuka halaman kerja sesuai peran: pemilik ke **Ringkasan**, Sales toko dan Sales kanvasing ke **Kasir**, Produksi ke **Stok**. Halaman yang sedang dibuka tidak hilang saat browser di-refresh, dan alamatnya (misalnya `/admin#terjual`) bisa di-bookmark. Jumlah pesanan baru tampil di judul tab browser, misalnya "(2) Dashboard", jadi terlihat walau dashboard terbuka di tab lain. Daftar pesanan diperbarui otomatis tiap 30 detik.
+
+## 0. Cara pembeli memesan (untuk dijelaskan ke pelanggan)
+
+1. Buka website, pilih produk, tekan **Tambah ke keranjang** (pilih rasa/varian bila ada).
+2. Buka **Keranjang**, isi **Nama**, **No. HP**, pilih **Pesan antar** (isi alamat) atau **Ambil di toko**, tambahkan catatan bila perlu.
+3. Tekan **Kirim pesanan via WhatsApp**. Muncul jendela **Periksa pesanan Anda** berisi barang, total, nama, HP, dan alamat. Periksa, **centang "Saya sudah memeriksa pesanan…"**, lalu **Kirim via WhatsApp** (tombolnya baru aktif setelah dicentang; **Kembali, ubah dulu** untuk memperbaiki). Website lalu membuat struk pesanan berbentuk gambar.
+   - **Di HP**: muncul lembar bagikan. Pilih **WhatsApp**, pilih chat Alba Food Market, lalu kirim.
+   - **Di komputer**: gambar disalin dan WhatsApp toko terbuka. Tekan **Ctrl+V** di kolom pesan, lalu kirim. Bila gambar tidak bisa disalin, gambar terunduh; lampirkan sendiri di chat.
+4. Admin membalas lewat WhatsApp untuk konfirmasi ongkir dan pembayaran. Pembayaran tidak dilakukan di website.
+
+## 0b. Pelanggan, grosir, dan diskon (Pemilik, Sales toko, Sales kanvasing)
+
+Menu **Pelanggan** menyimpan nama, HP, alamat, catatan, **jenis** (Umum atau Grosir), dan **diskon otomatis (%)**.
+
+- **Otomatis**: setiap pesanan yang punya nomor HP mendaftarkan pembelinya. Pelanggan dikenali dari **nomor HP**, bukan nama, karena nama bisa sama. `0812…` dan `+62 812…` dianggap nomor yang sama. Pelanggan yang sudah ada tidak diubah (hanya alamat kosong yang diisi). Pesanan tanpa HP tidak mendaftarkan siapa pun.
+- **Manual**: isi form **Tambah pelanggan**. Satu nomor HP hanya untuk satu pelanggan; nomor yang sudah ada ditolak dan menyebut nama pemiliknya.
+- **Jenis Grosir** (Pemilik, Sales kanvasing) membuat Kasir otomatis memakai harga grosir untuk pelanggan itu. **Diskon %** (hanya Pemilik) dipotong dari total belanja. Sales toko hanya bisa menambah pelanggan Umum tanpa diskon.
+- **Ubah**: klik **Ubah** pada pelanggan, edit, lalu **Simpan perubahan**. **Hapus** hanya Pemilik; transaksi lamanya tetap ada.
+- **Cari** dengan nama atau HP, dan saring per jenis. Pemilik juga melihat jumlah transaksi dan total belanja tiap pelanggan.
+- Harga grosir hanya berlaku pada produk yang punya **Harga grosir** (lihat bagian 2). Produk lain tetap harga biasa walau pelanggannya grosir.
 
 ## 1. Mengganti foto produk (Pemilik)
 
@@ -19,6 +44,8 @@ Akun pemilik pertama dibuat dari `ADMIN_USERNAME` dan `ADMIN_PASSWORD` saat pema
 2. **📁 Upload Foto dari HP / Komputer** untuk foto utama. Foto otomatis dikecilkan di browser (sisi terpanjang 1000 px, maksimal 500 KB, JPEG).
 3. Foto tambahan (maksimal 7) muncul sebagai galeri di halaman produk. Tombol **★** menjadikan foto tambahan sebagai foto utama, **✕** menghapusnya.
 4. **Simpan**. Pembeli melihat foto baru dalam kira-kira 1 menit, tanpa perlu login.
+
+**Produk satu nama, beda rasa atau ukuran.** Di daftar produk, produk sekeluarga tampil sebagai **satu kartu** ("Pilih Rasa") yang membuka pilihan varian: Sambosa (per rasa), Kebab, Roti canai, dan di kategori **Pastry**: Kulit Sambosa (Large/Medium/Small), Kunafa Kataifi (250/500/1000 g), dan Tortilla (16/19/22/25 cm). Di form produk, kolom **Nama kelompok kartu** menentukan keluarganya: produk satu kategori dengan nama kelompok yang sama digabung (isi **Rasa** bila beda rasa, atau beri nama berakhiran ukuran, mis. "Tortilla 30 cm" dengan kelompok "Tortilla"). Kategori Sambosa, Kebab, dan Roti canai tidak perlu nama kelompok. Minuman, camilan, kurma, dan bumbu tetap satu kartu per produk karena namanya berbeda.
 
 ## 2. Mengubah harga dan harga grosir (Pemilik)
 
@@ -41,13 +68,13 @@ Stok **belum diatur** artinya toko belum menghitung stok produk itu. Pembeli tid
 
 ## 4. Pesanan dari website
 
-Pembeli yang menekan **Kirim pesanan via WhatsApp** di keranjang otomatis tercatat di menu **Pesanan** (angka merah di menu = pesanan baru). Pembeli wajib mengisi nama, dan alamat bila memilih antar.
+Pembeli yang menekan **Kirim pesanan via WhatsApp** di keranjang otomatis tercatat di menu **Pesanan** (angka merah di menu = pesanan baru). Pembeli wajib mengisi nama, dan alamat bila memilih antar. Pembeli yang mengisi nomor HP otomatis terdaftar di menu **Pelanggan** (jenis Umum, tanpa diskon). Pesanan datang ke WhatsApp toko sebagai **gambar struk PNG** berisi barang, harga, total, dan data pembeli, bukan teks.
 
 1. Buka **Pesanan**. Pesan WhatsApp dari pelanggan tetap masuk seperti biasa; balas lewat tautan nomor HP-nya.
 2. Atur **status** (Baru, Diproses, Siap diambil/dikirim, Dikirim, Selesai, Batal) sesuai perkembangan.
 3. Isi **Uang muka / DP** dan **Tanggal ambil/kirim** bila perlu (berguna untuk pre-order), lalu **Simpan**. Filter **Pre-order** menampilkan semua pemesan PO.
 4. **Proses ke Kasir** memuat pesanan ke Kasir. DP otomatis dihitung sebagai pembayaran sebelumnya, jadi hanya sisanya yang ditagih. Saat transaksi disimpan, pesanan menjadi **Selesai**.
-5. Pesan WhatsApp yang tidak masuk otomatis: buka **Tempel pesan WhatsApp**, tempel seluruh pesan, klik **Catat pesanan**. Pesan yang sama tidak tercatat dua kali.
+5. Pesan WhatsApp teks yang tidak masuk otomatis: buka **Tempel pesan WhatsApp**, tempel seluruh pesan, klik **Catat pesanan**. Pesan yang sama tidak tercatat dua kali.
 6. Pesanan **tidak mengunci stok**. Stok baru berkurang saat pesanan diproses di Kasir.
 
 ## 5. Kasir
@@ -56,11 +83,12 @@ Pembeli yang menekan **Kirim pesanan via WhatsApp** di keranjang otomatis tercat
 2. Isi nama dan HP pembeli (boleh kosong), pilih beli di toko/ambil/antar (alamat bila antar), cara bayar (Tunai / Transfer / QRIS), catatan.
 3. **Tunai**: tekan **Uang pas** atau salah satu pecahan yang disarankan (misalnya Rp 50.000, Rp 100.000), atau ketik **Uang diterima** sendiri; kembalian muncul otomatis. Uang kurang dari tagihan tidak bisa disimpan.
    **QRIS**: tekan **Tampilkan QR toko**, pembeli scan dan mengetik nominal yang tampil. Pastikan uang sudah masuk (notifikasi di HP toko) sebelum menekan **Simpan transaksi**. Sistem belum memeriksa pembayaran QRIS secara otomatis.
-4. **Pemilik**: kolom **Potongan (Rp)**. Sales toko tidak punya kolom ini.
-5. **Pemilik dan Sales kanvasing**: kolom **Dibayar**. Isi lebih kecil dari tagihan = sisanya **piutang**; kosong = lunas. Centang **Harga grosir** untuk harga grosir (hanya bila jumlahnya mencapai minimum).
-6. Pesanan dari WhatsApp yang belum tercatat: buka **Tempel pesan WhatsApp**, tempel seluruh pesan, klik **Isi kasir**, periksa, lalu simpan.
-7. Menekan **Simpan transaksi** membuka jendela **Konfirmasi transaksi**: periksa barang dan total, **pilih atau ganti metode bayar** (Tunai / Transfer / QRIS), lalu tekan **Simpan transaksi** lagi. Untuk Transfer dan QRIS, centang dulu **Uang ... sudah masuk**; tombol simpan baru aktif setelah itu (QRIS punya tombol **Tampilkan QR toko** di jendela ini). **Kembali** menutup jendela tanpa menyimpan. Setelah disimpan terbit kuitansi bernomor `AFM-YYMMDD-001` (urut per hari) yang memuat potongan, pembayaran, kembalian, dan sisa tagihan. Dari kuitansi: **Cetak / PDF** atau **Kirim WhatsApp**.
-8. Jumlah melebihi stok ditolak dengan pesan "Stok ... tinggal N".
+4. **Pelanggan terdaftar**: pilih dari daftar untuk mengisi nama, HP, dan alamat. Pelanggan **grosir** otomatis dapat harga grosir, dan **diskon %** pelanggan dipotong dari total belanja, walau akun Sales toko tidak punya kolom grosir atau potongan. Tekan **Lepas** bila salah pilih. Pesanan website tidak memilih pelanggan grosir atau berdiskon otomatis; bila nomor HP-nya cocok, Kasir memberi peringatan dan Anda memilihnya sendiri bila memang orangnya.
+5. **Pemilik**: kolom **Potongan (Rp)**; bila ada diskon pelanggan juga, yang lebih besar dipakai (tidak dijumlahkan). Sales toko tidak punya kolom ini.
+6. **Pemilik dan Sales kanvasing**: kolom **Dibayar**. Isi lebih kecil dari tagihan = sisanya **piutang**; kosong = lunas. Centang **Harga grosir** untuk harga grosir (hanya bila jumlahnya mencapai minimum).
+7. Pesanan dari website otomatis tercatat di menu **Pesanan** (gambar struk PNG di WhatsApp hanya untuk dibaca; tidak bisa ditempel). Pesan **teks** WhatsApp lama yang belum tercatat: buka **Tempel pesan WhatsApp**, tempel seluruh pesan, klik **Isi kasir**, periksa, lalu simpan.
+8. Menekan **Simpan transaksi** membuka jendela **Konfirmasi transaksi**: periksa barang dan total, **pilih atau ganti metode bayar** (Tunai / Transfer / QRIS), lalu tekan **Simpan transaksi** lagi. Untuk Transfer dan QRIS, centang dulu **Uang ... sudah masuk**; tombol simpan baru aktif setelah itu (QRIS punya tombol **Tampilkan QR toko** di jendela ini). **Kembali** menutup jendela tanpa menyimpan. Setelah disimpan terbit kuitansi bernomor `AFM-YYMMDD-001` (urut per hari) yang memuat potongan, pembayaran, kembalian, dan sisa tagihan. Dari kuitansi: **Cetak / PDF** atau **Kirim WhatsApp**.
+9. Jumlah melebihi stok ditolak dengan pesan "Stok ... tinggal N".
 
 ## 6. Laporan penjualan, piutang, dan Excel/CSV
 
@@ -100,9 +128,31 @@ Staf yang lupa atau ingin mengganti password harus meminta pemilik.
 
 **QRIS toko (Pemilik):** di Pengaturan, bagian **QRIS toko**, klik **Unggah QR** lalu pilih gambar QRIS dari bank atau dompet digital Anda. **Ganti QR** untuk mengganti, **Hapus** untuk menghapus. Tanpa gambar ini, Kasir hanya menampilkan pemberitahuan bahwa QR belum diunggah.
 
+## 8b. Halaman "Tentang kami" (Pemilik)
+
+Website punya halaman **Tentang** (`/tentang`, ada di menu atas dan footer). Sebelum Anda mengisinya, yang tampil adalah **contoh** dari pengembang.
+
+1. Menu **Tentang Toko**: isi **Judul**, **Kalimat pembuka**, **Cerita toko** (pisahkan paragraf dengan baris kosong), dan **Keunggulan toko** (maksimal 6 kotak).
+2. **Simpan**. Halaman di website langsung berubah; **Lihat halamannya** membukanya.
+3. **Kembalikan ke contoh** menghapus tulisan Anda. Alamat, jam buka, dan layanan di halaman itu otomatis dari data toko.
+4. Tulisan hanya teks biasa (kode HTML tidak dijalankan).
+
+## 8c. Stiker "Stok Habis"
+
+Produk yang stoknya diatur dan mencapai 0 tampil dengan foto diredupkan dan **stiker "Stok Habis"** di kartu produk dan di halaman detail, tombol pesannya nonaktif. Isi stok lagi di menu **Stok** agar stiker hilang. Produk yang stoknya "belum diatur" dan produk pre-order tidak pernah berstiker.
+
 ## 9. Cadangan data (Pemilik)
 
 **Pengaturan > Unduh Backup Lengkap (.JSON)** berisi transaksi (beserta pembayaran dan modal per barang), pesanan, dan stok. Karena memuat modal, simpan berkas ini sendiri dan jangan dibagikan. Produk, foto, dan riwayat stok tidak ikut berkas ini. Cadangkan database lewat dasbor Turso. Unduh backup berkala dan simpan di tempat lain.
+
+## 9b. Memasang website online (Pemilik / pengembang)
+
+1. Buat database di turso.tech, salin **URL** dan **token**-nya.
+2. Push kode ke GitHub, lalu impor repo itu di Vercel.
+3. Di Vercel, **Settings > Environment Variables**, isi `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, dan `ADMIN_PASSWORD` (minimal 8 karakter; `ADMIN_USERNAME` bila tidak mau `pemilik`). Tanpa `TURSO_DATABASE_URL`, aplikasi sengaja menolak jalan di Vercel.
+4. Deploy, buka `/admin`, login, lalu **ganti password** di Pengaturan dan **hapus `ADMIN_PASSWORD`** dari Vercel.
+5. Database online mulai kosong: katalog dan foto terisi otomatis, tetapi stok, penjualan, dan akun dari komputer lokal tidak ikut.
+6. Coba satu pesanan dari HP: kirim pesanan, cek muncul di **Pesanan**, lalu batalkan.
 
 ## 10. Bila ada masalah
 
@@ -116,4 +166,6 @@ Staf yang lupa atau ingin mengganti password harus meminta pemilik.
 - Piutang dicatat per transaksi; belum ada tanggal jatuh tempo atau pengingat tagihan.
 - Stok satu angka per produk; belum ada stok terpisah toko dan mobil kanvasing.
 - Cetak ke printer thermal belum diuji di perangkat fisik.
-- Foto dan harga di website saat ini masih contoh sampai domain dan data asli dimasukkan.
+- Foto produk di website: sambosa, kebab mozarella, roti canai original, onde-onde, dan kulit sambosa sudah foto kemasan asli. Kebab daging, roti canai susu, minuman, camilan, kurma, dan bumbu masih foto contoh sampai fotonya ada (ganti di **Produk & Foto**).
+- Struk pesanan PNG dikirim lewat lembar bagikan HP atau ditempel manual di komputer. Nomor tujuan tidak terisi otomatis di HP, dan jalur ini belum diuji di HP asli.
+- Pelanggan dikenali dari nomor HP. Pesanan tanpa nomor HP tidak mendaftarkan pelanggan.

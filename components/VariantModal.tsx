@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatRp, thumb, type Product } from "@/data/products";
+import { formatRp, groupTitle, thumb, variantLabel, type Product } from "@/data/products";
 import { useSales } from "@/lib/sales";
 import { Stepper } from "./Stepper";
 
@@ -49,12 +49,6 @@ export function VariantModal({
     onClose();
   };
 
-  const getVariantLabel = (p: Product) => {
-    if (p.flavor) return p.flavor;
-    if (p.pack) return p.pack;
-    return p.name;
-  };
-
   return (
     <div className="vmodal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="vmodal-title">
       <div className="vmodal-card" onClick={(e) => e.stopPropagation()}>
@@ -62,7 +56,7 @@ export function VariantModal({
         <div className="vmodal-header">
           <div className="vmodal-title-wrap">
             <span className="vmodal-tag">Pilih Varian</span>
-            <h3 id="vmodal-title">{initialProduct.name}</h3>
+            <h3 id="vmodal-title">{groupTitle(initialProduct)}</h3>
           </div>
           <button
             type="button"
@@ -112,7 +106,7 @@ export function VariantModal({
           <div className="vmodal-options-grid">
             {variants.map((v) => {
               const isSelected = v.slug === selectedSlug;
-              const label = getVariantLabel(v);
+              const label = variantLabel(v, variants);
               return (
                 <button
                   key={v.slug}

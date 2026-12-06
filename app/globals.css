@@ -3866,3 +3866,209 @@ main {
     animation: none;
   }
 }
+
+/* stiker "Stok Habis": foto diredupkan, label miring di tengah foto (kartu produk dan galeri detail) */
+.gal-frame {
+  position: relative;
+}
+
+[data-soldout="true"] img.gal-main,
+.card-photo[data-soldout="true"] img {
+  filter: grayscale(0.8) brightness(0.72);
+}
+
+.soldout-sticker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  padding: 0.35rem 1.1rem;
+  border: 3px solid var(--red);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--red);
+  font-size: clamp(0.95rem, 2.6vw, 1.5rem);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  transform: translate(-50%, -50%) rotate(-12deg);
+  pointer-events: none;
+}
+
+/* halaman Tentang */
+.about {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: clamp(1.5rem, 5vw, 3.5rem);
+  align-items: center;
+}
+
+.about-text p {
+  margin-top: 0.9rem;
+  line-height: 1.7;
+}
+
+.about-text .about-intro {
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+
+.about-photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 24px;
+  object-fit: cover;
+  box-shadow: 0 18px 32px -20px rgba(92, 60, 20, 0.45);
+}
+
+.about-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1rem;
+  margin: clamp(2rem, 5vw, 3.2rem) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about-values li {
+  padding: 1.1rem 1.2rem;
+  border: 1px solid rgba(217, 7, 0, 0.14);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.about-values h3 {
+  color: var(--red);
+  font-size: 1.02rem;
+}
+
+.about-values p {
+  margin-top: 0.4rem;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.about-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.4rem;
+  margin-top: clamp(2rem, 5vw, 3rem);
+  padding-top: 1.6rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.about-facts h3 {
+  margin-bottom: 0.3rem;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 760px) {
+  .about {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* lemari etalase: pilihan produk hanya bisa diganti setelah pintu dibuka */
+.fridge[data-open="false"] .fr-slide-nav,
+.fridge[data-open="false"] .fr-spotlight-dots {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fr-slide-nav,
+.fr-spotlight-dots {
+  transition: opacity 0.25s;
+}
+
+/* ringkasan pesanan pembeli sebelum dikirim */
+.rv-card {
+  gap: 0.9rem;
+}
+
+.rv-title {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.rv-items {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rv-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  font-size: 0.93rem;
+}
+
+.rv-items b {
+  white-space: nowrap;
+}
+
+.rv-total {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+  font-size: 1.05rem;
+}
+
+.rv-total b {
+  color: var(--red);
+  font-size: 1.2rem;
+}
+
+.rv-data {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 0.9rem;
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.rv-data dt {
+  color: var(--muted);
+}
+
+.rv-data dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rv-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 0.85rem;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 0.93rem;
+  cursor: pointer;
+}
+
+.rv-check input {
+  width: 1.2rem;
+  height: 1.2rem;
+  margin-top: 0.1rem;
+  flex: none;
+  accent-color: var(--red);
+}
+
+.rv-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.rv-actions .btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

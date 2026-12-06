@@ -6,6 +6,7 @@ import { contact } from "@/lib/brand";
 import { PAYMENTS } from "@/lib/payments";
 import { costOf, dayKey, owed, type Sale } from "@/lib/sales";
 import { AreaChart, ChartCard, DonutLegend, HBars, Kpi, shortRp, type AreaPoint } from "./Charts";
+import { useConfirm } from "./Confirm";
 import { formatWaktu } from "./Receipt";
 import { Icon } from "./icons";
 
@@ -81,6 +82,7 @@ export function SalesView({
   const [staff, setStaff] = useState("");
   const [method, setMethod] = useState("");
   const [status, setStatus] = useState<Status>(initialStatus ?? "semua");
+  const ask = useConfirm();
   const [payingId, setPayingId] = useState<string | null>(null);
   const [payAmount, setPayAmount] = useState("");
   const [payMethod, setPayMethod] = useState(PAYMENTS[0]);
@@ -163,6 +165,19 @@ export function SalesView({
   const submitPay = async (s: Sale) => {
     const amount = Number(payAmount.replace(/\D/g, ""));
     if (!amount) return;
+    const picked = await ask({
+      title: `Catat pembayaran ${s.id}?`,
+      lines: [
+        ["Transaksi", `${s.id}${s.buyer ? ` · ${s.buyer}` : ""}`],
+        ["Sisa tagihan", formatRp(owed(s))],
+        ["Dibayar sekarang", formatRp(amount)],
+        ["Metode", payMethod],
+        ["Sisa setelah ini", formatRp(Math.max(0, owed(s) - amount))],
+        ...(amount > owed(s) ? ["Jumlah melebihi sisa tagihan; server akan menolaknya."] : []),
+      ],
+      confirmLabel: "Catat pembayaran",
+    });
+    if (picked === null) return;
     setBusy(true);
     try {
       await onPay(s.id, amount, payMethod, payNote.trim() || undefined);
@@ -177,7 +192,17 @@ export function SalesView({
   };
 
   const cancel = async (s: Sale) => {
-    const reason = window.prompt(`Batalkan transaksi ${s.id}?\nStok barang akan dikembalikan dan transaksi tidak dihitung di omzet. Uang yang sudah diterima harus dikembalikan manual.\n\nAlasan pembatalan:`);
+    const reason = await ask({
+      title: `Batalkan transaksi ${s.id}?`,
+      lines: [
+        ["Transaksi", `${s.id}${s.buyer ? ` · ${s.buyer}` : ""}`],
+        ["Total", formatRp(s.total)],
+        "Stok barang dikembalikan dan transaksi tidak dihitung di omzet. Uang yang sudah diterima harus dikembalikan manual.",
+      ],
+      input: { label: "Alasan pembatalan (minimal 3 huruf)", minLength: 3 },
+      confirmLabel: "Batalkan transaksi",
+      danger: true,
+    });
     if (reason === null) return;
     try {
       await onCancel(s.id, reason);

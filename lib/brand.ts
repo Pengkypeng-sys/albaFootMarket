@@ -22,8 +22,8 @@ export const contact = {
   address:
     "Perumahan Koperasi BUGN, Jl. Pasir Kaliki 4 Blok B4 No.70 & 72, Pasir Putih, Sawangan, Depok 16519",
   addressShort: "Pasir Kaliki 4 Blok B4 No.70 & 72, Sawangan, Depok",
-  mapsQuery:
-    "Perumahan Koperasi BUGN, Jl. Pasir Kaliki 4 Blok B4 No.70 & 72, Pasir Putih, Sawangan, Depok 16519",
+  /** Titik toko di Google Maps ("Alba Food"); dipakai peta dan tombol Rute agar tepat. */
+  maps: { lat: -6.4190374, lng: 106.7786997, url: "https://maps.app.goo.gl/R9pHhzniniBMZUwY9" },
   hours: {
     /** 1 = Senin … 6 = Sabtu. Minggu tutup. */
     openDays: [1, 2, 3, 4, 5, 6],

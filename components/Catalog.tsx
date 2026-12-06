@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { categories, searchProducts, type CategoryId } from "@/data/products";
+import { categories, groupVariants, searchProducts, type CategoryId } from "@/data/products";
 import { useCatalog } from "@/lib/catalog";
 import { waLink } from "@/lib/brand";
 import { ProductCard } from "./ProductCard";
@@ -20,6 +20,8 @@ export function Catalog({
     () => searchProducts(query, currentProducts).filter((p) => category === "semua" || p.category === category),
     [query, category, currentProducts],
   );
+  // Produk yang hanya beda rasa/ukuran digabung jadi satu kartu "Pilih Rasa".
+  const cards = useMemo(() => groupVariants(list), [list]);
 
   return (
     <div>
@@ -40,7 +42,7 @@ export function Catalog({
         </div>
       </div>
       <p className="muted" style={{ margin: "1.2rem 0" }} aria-live="polite">
-        {query ? `${list.length} hasil untuk “${query}”` : `${list.length} produk`}
+        {query ? `${cards.length} hasil untuk “${query}”` : `${cards.length} produk`}
         {category !== "semua" ? (
           <>
             {" · "}
@@ -50,15 +52,15 @@ export function Catalog({
           </>
         ) : null}
       </p>
-      {list.length === 0 ? (
+      {cards.length === 0 ? (
         <p className="empty">
           Tidak ketemu.{" "}
           <a href={waLink(`Halo Alba Food Market, apakah ada ${query || "produk ini"}?`)}>Tanya via WhatsApp</a>
         </p>
       ) : (
         <div className="grid">
-          {list.map((p, i) => (
-            <ProductCard key={p.slug} product={p} index={i} />
+          {cards.map((c, i) => (
+            <ProductCard key={c.product.slug} product={c.product} group={c.group} index={i} />
           ))}
         </div>
       )}

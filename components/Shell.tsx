@@ -10,6 +10,7 @@ import { SearchBox } from "./SearchBox";
 
 const links = [
   { href: "/produk", label: "Produk" },
+  { href: "/tentang", label: "Tentang" },
   { href: "/lokasi", label: "Lokasi" },
 ];
 
@@ -95,6 +96,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <h3>Menu</h3>
             <ul>
               <li><Link href="/produk">Produk</Link></li>
+              <li><Link href="/tentang">Tentang kami</Link></li>
               <li><Link href="/lokasi">Lokasi</Link></li>
               <li><Link href="/keranjang">Keranjang</Link></li>
               <li>

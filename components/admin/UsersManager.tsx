@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { roleLabels, roles, type Role } from "@/lib/roles";
+import { useConfirm } from "./Confirm";
 import { ChartCard, DonutLegend, Kpi } from "./Charts";
 
 type Row = { id: number; username: string; name: string; role: Role };
@@ -11,6 +12,7 @@ const roleColors: Record<Role, string> = { owner: "#d90700", kasir: "#167a3c", k
 
 /** Pemilik membuat, mengubah peran, mengatur ulang password, dan menghapus akun staf. */
 export function UsersManager({ selfId }: { selfId: number }) {
+  const ask = useConfirm();
   const [rows, setRows] = useState<Row[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [name, setName] = useState("");
@@ -51,6 +53,12 @@ export function UsersManager({ selfId }: { selfId: number }) {
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
+    const picked = await ask({
+      title: "Buat akun baru?",
+      lines: [["Nama", name.trim()], ["Username", username.trim().toLowerCase()], ["Peran", roleLabels[role]], "Password tidak ditampilkan di sini; pastikan sudah dicatat untuk orangnya."],
+      confirmLabel: "Buat akun",
+    });
+    if (picked === null) return;
     const created = await run(
       () => api("/api/users", { method: "POST", json: { name, username, role, password } }),
       `Akun ${username} dibuat.`,
@@ -103,7 +111,16 @@ export function UsersManager({ selfId }: { selfId: number }) {
                 value={r.role}
                 disabled={busy}
                 aria-label={`Peran ${r.name}`}
-                onChange={(e) => void run(() => api(`/api/users/${r.id}`, { method: "PATCH", json: { role: e.target.value } }), `Peran ${r.name} diubah.`)}
+                onChange={async (e) => {
+                  const next = e.target.value as Role;
+                  const picked = await ask({
+                    title: `Ubah peran ${r.name}?`,
+                    lines: [["Akun", `${r.name} (${r.username})`], ["Peran", `${roleLabels[r.role]} → ${roleLabels[next]}`], "Akun ini otomatis keluar dari semua perangkat."],
+                    confirmLabel: "Ubah peran",
+                  });
+                  if (picked !== null) void run(() => api(`/api/users/${r.id}`, { method: "PATCH", json: { role: next } }), `Peran ${r.name} diubah.`);
+                  else void load(); // kembalikan pilihan di layar ke peran semula
+                }}
               >
                 {roles.map((x) => (
                   <option key={x} value={x}>
@@ -115,9 +132,14 @@ export function UsersManager({ selfId }: { selfId: number }) {
                 type="button"
                 className="btn btn-sm"
                 disabled={busy}
-                onClick={() => {
-                  const next = prompt(`Password baru untuk ${r.name} (minimal 8 karakter):`);
-                  if (next) void run(() => api(`/api/users/${r.id}`, { method: "PATCH", json: { password: next } }), `Password ${r.name} diatur ulang.`);
+                onClick={async () => {
+                  const next = await ask({
+                    title: `Atur ulang password ${r.name}?`,
+                    lines: [["Akun", `${r.name} (${r.username})`], "Akun ini keluar dari semua perangkat dan harus masuk dengan password baru."],
+                    input: { label: "Password baru (minimal 8 karakter)", type: "password", minLength: 8 },
+                    confirmLabel: "Atur ulang password",
+                  });
+                  if (next !== null) void run(() => api(`/api/users/${r.id}`, { method: "PATCH", json: { password: next } }), `Password ${r.name} diatur ulang.`);
                 }}
               >
                 Atur ulang password
@@ -127,8 +149,14 @@ export function UsersManager({ selfId }: { selfId: number }) {
                   type="button"
                   className="link-btn pm-del-btn"
                   disabled={busy}
-                  onClick={() => {
-                    if (confirm(`Hapus akun ${r.name} (${r.username})?`)) void run(() => api(`/api/users/${r.id}`, { method: "DELETE" }), `Akun ${r.name} dihapus.`);
+                  onClick={async () => {
+                    const picked = await ask({
+                      title: `Hapus akun ${r.name}?`,
+                      lines: [["Akun", `${r.name} (${r.username})`], ["Peran", roleLabels[r.role]], "Akun tidak bisa masuk lagi. Transaksi yang pernah dicatat tetap tersimpan."],
+                      confirmLabel: "Hapus akun",
+                      danger: true,
+                    });
+                    if (picked !== null) void run(() => api(`/api/users/${r.id}`, { method: "DELETE" }), `Akun ${r.name} dihapus.`);
                   }}
                 >
                   Hapus

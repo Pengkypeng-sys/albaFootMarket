@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { roleLabels, type Role } from "@/lib/roles";
+import { useConfirm } from "./Confirm";
 
 type Account = { id: number; username: string; name: string; role: string };
 
@@ -11,6 +12,7 @@ type Account = { id: number; username: string; name: string; role: string };
  * akun lain diatur ulang langsung oleh pemilik dan harus masuk lagi.
  */
 export function PasswordCard({ selfId, changeOwn }: { selfId: number; changeOwn: (current: string, next: string) => Promise<string | null> }) {
+  const ask = useConfirm();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [target, setTarget] = useState(selfId);
   const [current, setCurrent] = useState("");
@@ -27,6 +29,12 @@ export function PasswordCard({ selfId, changeOwn }: { selfId: number; changeOwn:
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const picked = await ask({
+      title: self ? "Ganti password Anda?" : `Ganti password ${name}?`,
+      lines: [["Akun", self ? "Akun saya" : name], self ? "Password lama tidak berlaku lagi." : "Akun itu keluar dari semua perangkat dan harus masuk dengan password baru."],
+      confirmLabel: "Ganti password",
+    });
+    if (picked === null) return;
     setBusy(true);
     setMsg(null);
     let error: string | null = null;

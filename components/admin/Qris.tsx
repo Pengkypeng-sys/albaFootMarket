@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatRp } from "@/data/products";
 import { api } from "@/lib/api";
 import { uploadProductPhoto } from "@/lib/photos";
+import { useConfirm } from "./Confirm";
 import { Icon } from "./icons";
 
 /** Gambar QRIS toko dari server; null bila belum diunggah. */
@@ -17,12 +18,20 @@ export function useQris() {
 
 /** Kartu Pengaturan (pemilik): unggah atau hapus gambar QRIS toko. */
 export function QrisCard() {
+  const ask = useConfirm();
   const [src, setSrc] = useQris();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
 
-  const save = async (next: () => Promise<string | null>) => {
+  const save = async (next: () => Promise<string | null>, what: string) => {
+    const picked = await ask({
+      title: `${what} QRIS toko?`,
+      lines: ["QR ini yang ditampilkan Kasir ke pembeli. Pastikan gambarnya benar dan milik toko."],
+      confirmLabel: what,
+      danger: what === "Hapus",
+    });
+    if (picked === null) return;
     setBusy(true);
     setError("");
     try {
@@ -52,7 +61,7 @@ export function QrisCard() {
             {src ? "Ganti QR" : "Unggah QR"}
           </button>
           {src ? (
-            <button type="button" className="link-btn adm-danger" disabled={busy} onClick={() => save(async () => null)}>
+            <button type="button" className="link-btn adm-danger" disabled={busy} onClick={() => save(async () => null, "Hapus")}>
               Hapus
             </button>
           ) : null}
@@ -66,7 +75,7 @@ export function QrisCard() {
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) void save(() => uploadProductPhoto(file, 1400, 480 * 1024));
+            if (file) void save(() => uploadProductPhoto(file, 1400, 480 * 1024), src ? "Ganti" : "Unggah");
           }}
         />
       </div>

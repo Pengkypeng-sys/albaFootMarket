@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { products as defaultProducts, type CategoryId, type Product } from "@/data/products";
+import { products as defaultProducts, groupKey, type Product } from "@/data/products";
 import { api } from "./api";
 
 type Snapshot = { products: Product[]; stock: Record<string, number>; sold: Record<string, number> };
@@ -15,7 +15,8 @@ type CatalogApi = {
   /** Jumlah terjual dari transaksi yang tercatat, per slug. */
   soldMap: Record<string, number>;
   getProduct: (slug: string) => Product | undefined;
-  variantsOf: (category: CategoryId) => Product[];
+  /** Pilihan rasa/ukuran sekeluarga (termasuk produk itu sendiri); kosong bila produk tidak punya saudara (lihat `groupKey`). */
+  variantsOf: (product: Product) => Product[];
   refresh: () => Promise<void>;
   /** Ubah stok di layar seketika; simpan ke server dilakukan pemanggil. */
   patchStock: (slug: string, qty: number | null) => void;
@@ -70,7 +71,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       stockMap: snap.stock,
       soldMap: snap.sold,
       getProduct: (slug) => products.find((p) => p.slug === slug),
-      variantsOf: (category) => products.filter((p) => p.category === category),
+      variantsOf: (product) => {
+        const key = groupKey(product);
+        return key === null ? [] : products.filter((p) => groupKey(p) === key);
+      },
       refresh,
       patchStock(slug, qty) {
         setSnap((s) => {

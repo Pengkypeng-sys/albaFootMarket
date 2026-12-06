@@ -195,6 +195,58 @@ async function migrate(db: Client) {
       }));
     await db.batch([...stmts, { sql: "INSERT INTO meta (key, value) VALUES ('real_photos_20261130', '1')", args: [] }], "write");
   }
+  // Produk baru dari kode (Kunafa Kataifi, Tortilla) masuk ke katalog yang sudah berjalan, di urutan terakhir; sekali per
+  // kelompok agar produk yang nanti diubah atau dihapus pemilik tidak dikembalikan. Database baru dilewati: seed() mengisinya
+  // dengan urutan benar.
+  if ((await db.execute({ sql: "SELECT 1 FROM meta WHERE key = 'seeded'" })).rows.length > 0) {
+    for (const [flag, prefix] of [["catalog_20261206", "kunafa-kataifi-"], ["catalog_20261206_tortilla", "tortilla-"]] as const) {
+      if ((await db.execute({ sql: "SELECT 1 FROM meta WHERE key = ?", args: [flag] })).rows.length > 0) continue;
+      const last = Number((await db.execute("SELECT COALESCE(MAX(position), -1) AS n FROM products")).rows[0].n);
+      await db.batch(
+        [
+          ...defaultProducts
+            .filter((p) => p.slug.startsWith(prefix))
+            .map((p, i) => ({
+              sql: "INSERT OR IGNORE INTO products (slug, position, data) VALUES (?, ?, ?)",
+              args: [p.slug, last + 1 + i, JSON.stringify(p)],
+            })),
+          // Kata "chane" (ejaan di kemasan) agar pencarian "chane" menemukan roti canai.
+          ...(prefix === "kunafa-kataifi-"
+            ? [
+                {
+                  sql: `UPDATE products SET data = json_set(data, '$.keywords', json_extract(data, '$.keywords') || ' chane')
+                        WHERE slug IN ('roti-canai-original', 'roti-canai-susu') AND json_extract(data, '$.keywords') NOT LIKE '%chane%'`,
+                  args: [],
+                },
+              ]
+            : []),
+          { sql: "INSERT INTO meta (key, value) VALUES (?, '1')", args: [flag] },
+        ],
+        "write",
+      );
+    }
+  }
+  // Kategori Kulit sambosa, Kunafa, dan Tortilla digabung jadi Pastry; tiap kelompok jadi satu keluarga kartu. Sekali saja.
+  if ((await db.execute({ sql: "SELECT 1 FROM meta WHERE key = 'pastry_20261207'" })).rows.length === 0) {
+    await db.batch(
+      [
+        ...([["kulit-sambosa-%", "Kulit Sambosa", "kulit"], ["kunafa-kataifi-%", "Kunafa Kataifi", "kunafa"], ["tortilla-%", "Tortilla", "tortilla"]] as const).map(
+          ([like, family, old]) => ({
+            sql: `UPDATE products SET data = json_set(data, '$.category', 'pastry', '$.family', ?)
+                  WHERE slug LIKE ? AND json_extract(data, '$.category') = ?`,
+            args: [family, like, old],
+          }),
+        ),
+        // Produk lain yang pemilik taruh di kategori lama ikut pindah ke Pastry (tanpa keluarga) agar tetap valid.
+        {
+          sql: "UPDATE products SET data = json_set(data, '$.category', 'pastry') WHERE json_extract(data, '$.category') IN ('kulit', 'kunafa', 'tortilla')",
+          args: [],
+        },
+        { sql: "INSERT INTO meta (key, value) VALUES ('pastry_20261207', '1')", args: [] },
+      ],
+      "write",
+    );
+  }
 }
 
 async function seed(db: Client) {

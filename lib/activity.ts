@@ -18,6 +18,7 @@ export const ACTIONS = {
   customer_delete: "Hapus pelanggan",
   password: "Ganti password",
   qris: "Ubah QRIS",
+  about: "Ubah halaman Tentang",
 } as const;
 
 export type ActionKey = keyof typeof ACTIONS;
@@ -27,7 +28,7 @@ export const GROUPS: { id: string; label: string; actions: ActionKey[] }[] = [
   { id: "stock", label: "Stok & produk", actions: ["stock", "product_save", "product_delete", "cost"] },
   { id: "orders", label: "Pesanan", actions: ["order_new", "order_edit"] },
   { id: "customers", label: "Pelanggan", actions: ["customer_save", "customer_delete"] },
-  { id: "account", label: "Akun & keamanan", actions: ["login", "login_gagal", "user_add", "user_edit", "user_delete", "password", "qris"] },
+  { id: "account", label: "Akun & keamanan", actions: ["login", "login_gagal", "user_add", "user_edit", "user_delete", "password", "qris", "about"] },
 ];
 
 /** Tindakan yang perlu perhatian pemilik: dibatalkan, dihapus, atau percobaan masuk yang gagal. */

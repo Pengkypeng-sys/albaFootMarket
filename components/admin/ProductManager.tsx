@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { uploadProductPhoto } from "@/lib/photos";
 import { LOW_STOCK, useSales } from "@/lib/sales";
 import { ChartCard, DonutLegend, HBars, Kpi } from "./Charts";
+import { useConfirm, type ConfirmLine } from "./Confirm";
 import { Icon } from "./icons";
 import { usePhotoCrop } from "./PhotoCropper";
 
@@ -25,12 +26,48 @@ const presetPhotos = [
   { label: "Minuman", src: "/products/minuman.svg" },
 ];
 
+/** Ringkasan perubahan produk untuk konfirmasi: baris yang berubah (produk lama) atau semua isian penting (produk baru). */
+function changeLines(
+  before: Product | null,
+  after: Product,
+  extra: { stockBefore?: number; stockAfter?: number; costBefore: number | null; costAfter: number | null; showCost: boolean },
+): ConfirmLine[] {
+  const rp = (n?: number) => (n ? formatRp(n) : "belum ada");
+  const n = (v?: number) => (v === undefined ? "belum diatur" : String(v));
+  const rows: [string, string, string][] = [
+    ["Nama", before?.name ?? "-", after.name],
+    ["Kategori", categories.find((c) => c.id === before?.category)?.label ?? "-", categories.find((c) => c.id === after.category)?.label ?? "-"],
+    ["Rasa", before?.flavor || "-", after.flavor || "-"],
+    ["Kelompok kartu", before?.family || "-", after.family || "-"],
+    ["Isi / ukuran", before?.pack || before?.packSize || "-", after.pack || "-"],
+    ["Harga", rp(before?.price), rp(after.price)],
+    ["Harga grosir", rp(before?.wholesalePrice), rp(after.wholesalePrice)],
+    ["Minimal grosir", before?.wholesaleMin ? `${before.wholesaleMin} pack` : "-", after.wholesaleMin ? `${after.wholesaleMin} pack` : "-"],
+    ["Stok", n(extra.stockBefore), n(extra.stockAfter)],
+    ["Produk unggulan", before?.featured ? "ya" : "tidak", after.featured ? "ya" : "tidak"],
+    ["Foto utama", before?.image ?? "-", after.image],
+    ["Foto tambahan", `${before?.more?.length ?? 0} foto`, `${after.more?.length ?? 0} foto`],
+    ["Keterangan", before?.summary || "-", after.summary || "-"],
+  ];
+  if (extra.showCost) rows.push(["Modal per pack", rp(extra.costBefore ?? undefined), rp(extra.costAfter ?? undefined)]);
+  if (!before) {
+    return rows
+      .filter(([label, , to]) => to !== "-" && to !== "belum ada" && to !== "belum diatur" && !(label === "Foto tambahan" && to === "0 foto") && !(label === "Produk unggulan" && to === "tidak"))
+      .map(([label, , to]) => [label, label === "Foto utama" ? "foto dipilih" : to] as [string, string]);
+  }
+  const changed = rows
+    .filter(([, from, to]) => from !== to)
+    .map(([label, from, to]) => [label, label === "Foto utama" ? "diganti" : `${from} → ${to}`] as [string, string]);
+  return changed.length ? changed : ["Tidak ada isian yang berbeda dari sebelumnya."];
+}
+
 /** Sama dengan batas di server (`/api/products`): satu foto utama + 7 foto tambahan. */
 const MAX_MORE = 7;
 
 export function ProductManager() {
   const { products, saveProduct, deleteProduct } = useCatalog();
   const { stockOf } = useSales();
+  const ask = useConfirm();
   const [search, setSearch] = useState("");
   const [activeCat, setActiveCat] = useState<CategoryId | "semua">("semua");
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -45,6 +82,7 @@ export function ProductManager() {
   const [formName, setFormName] = useState("");
   const [formCategory, setFormCategory] = useState<CategoryId>("sambosa");
   const [formFlavor, setFormFlavor] = useState("");
+  const [formFamily, setFormFamily] = useState("");
   const [formPack, setFormPack] = useState("");
   const [formPrice, setFormPrice] = useState<number | "">("");
   const [formWholesale, setFormWholesale] = useState<number | "">("");
@@ -83,6 +121,7 @@ export function ProductManager() {
     setFormName(p.name);
     setFormCategory(p.category);
     setFormFlavor(p.flavor || "");
+    setFormFamily(p.family || "");
     setFormPack(p.pack || p.packSize || "");
     setFormPrice(p.price || "");
     setFormWholesale(p.wholesalePrice || "");
@@ -101,6 +140,7 @@ export function ProductManager() {
     setFormName("");
     setFormCategory("sambosa");
     setFormFlavor("");
+    setFormFamily("");
     setFormPack("Isi 10");
     setFormPrice(35000);
     setFormWholesale("");
@@ -180,6 +220,7 @@ export function ProductManager() {
       name: formName.trim(),
       category: formCategory,
       flavor: formFlavor.trim() || undefined,
+      family: formFamily.trim() || undefined,
       pack: formPack.trim() || undefined,
       price: typeof formPrice === "number" ? formPrice : undefined,
       wholesalePrice: typeof formWholesale === "number" ? formWholesale : undefined,
@@ -192,6 +233,20 @@ export function ProductManager() {
       more: formMore.length ? formMore : undefined,
       featured: formFeatured,
     };
+
+    const costAfter = typeof formCost === "number" ? formCost : null;
+    const picked = await ask({
+      title: isNew ? "Tambah produk baru?" : `Simpan perubahan "${updated.name}"?`,
+      lines: changeLines(isNew ? null : editingProduct, updated, {
+        stockBefore: isNew ? undefined : stockOf(slug),
+        stockAfter: stock,
+        costBefore: costs[slug] ?? null,
+        costAfter,
+        showCost: formCost !== "" || slug in costs,
+      }),
+      confirmLabel: isNew ? "Tambah produk" : "Simpan produk",
+    });
+    if (picked === null) return;
 
     setSaving(true);
     try {
@@ -389,7 +444,13 @@ export function ProductManager() {
                 type="button"
                 className="link-btn pm-del-btn"
                 onClick={async () => {
-                  if (!confirm(`Hapus produk "${p.name}" dari katalog website?`)) return;
+                  const picked = await ask({
+                    title: `Hapus produk "${p.name}"?`,
+                    lines: [["Produk", p.name], ["Harga", p.price ? formatRp(p.price) : "belum ada"], "Produk hilang dari katalog website. Transaksi lama tetap tersimpan."],
+                    confirmLabel: "Hapus produk",
+                    danger: true,
+                  });
+                  if (picked === null) return;
                   try {
                     await deleteProduct(p.slug);
                   } catch (err) {
@@ -549,6 +610,23 @@ export function ProductManager() {
                     onChange={(e) => setFormFlavor(e.target.value)}
                     placeholder="Ayam"
                   />
+                </label>
+
+                <label className="field">
+                  <span>Nama kelompok kartu (opsional)</span>
+                  <input
+                    type="text"
+                    value={formFamily}
+                    onChange={(e) => setFormFamily(e.target.value)}
+                    placeholder="Tortilla"
+                    list="pm-family-list"
+                  />
+                  <datalist id="pm-family-list">
+                    {[...new Set(products.flatMap((p) => (p.family ? [p.family] : [])))].map((f) => (
+                      <option key={f} value={f} />
+                    ))}
+                  </datalist>
+                  <small>Produk satu kategori dengan nama kelompok yang sama tampil satu kartu &quot;Pilih Rasa&quot; (mis. Tortilla 16/19/22/25 cm).</small>
                 </label>
 
                 <label className="field">
