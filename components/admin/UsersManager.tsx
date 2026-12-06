@@ -7,7 +7,7 @@ import { ChartCard, DonutLegend, Kpi } from "./Charts";
 
 type Row = { id: number; username: string; name: string; role: Role };
 
-const roleColors: Record<Role, string> = { owner: "#d90700", kasir: "#167a3c", kanvasing: "#1d6b82", produksi: "#a95d00" };
+const roleColors: Record<Role, string> = { owner: "#d90700", kasir: "#167a3c", kanvasing: "#1d6b82", produksi: "#a95d00", produk: "#7a3fb5" };
 
 /** Pemilik membuat, mengubah peran, mengatur ulang password, dan menghapus akun staf. */
 export function UsersManager({ selfId }: { selfId: number }) {

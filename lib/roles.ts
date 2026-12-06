@@ -1,6 +1,6 @@
 /** Peran akun dashboard dan hak aksesnya. Dipakai server (penegakan) dan klien (menu). */
 
-export type Role = "owner" | "kasir" | "kanvasing" | "produksi";
+export type Role = "owner" | "kasir" | "kanvasing" | "produksi" | "produk";
 
 export type Perm =
   | "products" // tambah/ubah/hapus produk dan foto
@@ -22,6 +22,7 @@ export const roleLabels: Record<Role, string> = {
   kasir: "Sales toko (kasir)",
   kanvasing: "Sales kanvasing",
   produksi: "Produksi (update stok)",
+  produk: "Admin produk (update produk & stok)",
 };
 
 export const roles = Object.keys(roleLabels) as Role[];
@@ -31,6 +32,7 @@ const grants: Record<Role, readonly Perm[]> = {
   kasir: ["kasir", "orders", "customers"],
   kanvasing: ["kasir", "wholesale", "credit", "orders", "customers"],
   produksi: ["stock"],
+  produk: ["products", "stock"],
 };
 
 export const can = (role: Role, perm: Perm) => grants[role].includes(perm);

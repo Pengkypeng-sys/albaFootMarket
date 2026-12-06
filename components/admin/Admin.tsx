@@ -97,8 +97,8 @@ export function Admin() {
   if (!auth.ready || !ready) return <p className="fine">Memuat…</p>;
   if (!user || !role) return <AdminLogin onSuccess={auth.reload} />;
 
-  // Halaman awal sesuai pekerjaan: pemilik ke Ringkasan, kasir/sales ke Kasir, produksi ke Stok.
-  const home: Tab = can(role, "sales_all") ? "overview" : can(role, "kasir") ? "kasir" : can(role, "stock") ? "stok" : "orders";
+  // Halaman awal sesuai pekerjaan: pemilik ke Ringkasan, kasir/sales ke Kasir, admin produk ke Produk & Foto, produksi ke Stok.
+  const home: Tab = can(role, "sales_all") ? "overview" : can(role, "kasir") ? "kasir" : can(role, "products") ? "products" : can(role, "stock") ? "stok" : "orders";
   const currentTab = allowed.find((t) => t.id === (chosenTab ?? home)) ?? allowed.find((t) => t.id === home) ?? allowed[0];
   const tab = currentTab.id;
   const todayDateStr = new Date().toLocaleDateString("id-ID", {
