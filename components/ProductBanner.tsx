@@ -201,7 +201,7 @@ export function ProductBanner() {
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={current.image}
+              src={prod?.image ?? current.image}
               alt={current.alt}
               className="pbanner-img"
               width={640}

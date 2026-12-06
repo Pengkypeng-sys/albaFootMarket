@@ -2,16 +2,11 @@ import Link from "next/link";
 import { Fridge } from "@/components/Fridge";
 import { ProductBanner } from "@/components/ProductBanner";
 import { FeaturedGrid } from "@/components/FeaturedGrid";
-import { Rail } from "@/components/Rail";
+import { CategoryRail } from "@/components/CategoryRail";
 import { Reveal } from "@/components/Reveal";
 import { SearchBox } from "@/components/SearchBox";
 import { StatusBadge } from "@/components/StatusBadge";
-import { categories, products, thumb } from "@/data/products";
 import { contact, waLink } from "@/lib/brand";
-
-const tiles = categories
-  .filter((c) => c.id !== "semua")
-  .map((c) => ({ ...c, image: products.find((p) => p.category === c.id)!.image }));
 
 const rise = (i: number) => ({ "--i": i }) as React.CSSProperties;
 
@@ -33,17 +28,7 @@ export default function Home() {
       </section>
 
       <section className="wrap" aria-label="Kategori">
-        <Rail label="Kategori produk">
-          {tiles.map((t, i) => (
-            <Reveal key={t.id} delay={i * 50}>
-              <Link className="tile" data-cat={t.id} href={`/produk?kategori=${t.id}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={thumb(t.image, 280)} alt="" loading="lazy" width={140} height={140} />
-                <span>{t.label}</span>
-              </Link>
-            </Reveal>
-          ))}
-        </Rail>
+        <CategoryRail />
       </section>
 
       <section className="wrap section">
