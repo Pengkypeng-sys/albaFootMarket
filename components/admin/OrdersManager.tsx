@@ -372,6 +372,28 @@ function OrderCard({
       ) : null}
 
       <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        {o.status === "baru" ? (
+          <button
+            className="btn btn-sm"
+            type="button"
+            disabled={busy}
+            style={{ background: "#0b7a2f", borderColor: "#0b7a2f", color: "#fff" }}
+            onClick={async () => {
+              const picked = await ask({
+                title: `Konfirmasi pesanan ${o.id}?`,
+                lines: [
+                  ["Pesanan", `${o.id} · ${o.name}`],
+                  ["Status", `${orderLabels[o.status]} → ${orderLabels.diproses}`],
+                  "Halaman pembelian pelanggan akan berubah menjadi Terkonfirmasi.",
+                ],
+                confirmLabel: "Konfirmasi pesanan",
+              });
+              if (picked !== null) void run({ status: "diproses" });
+            }}
+          >
+            Konfirmasi pesanan
+          </button>
+        ) : null}
         {!closed ? (
           <button className="btn btn-red btn-sm" type="button" disabled={busy} onClick={() => onProcess(o)}>
             Proses ke Kasir

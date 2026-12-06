@@ -2,15 +2,68 @@ import { contact } from "./brand";
 import { formatRp } from "@/data/products";
 import type { CartItem, OrderForm } from "./cart";
 import { renderInvoice, type Invoice } from "./invoiceCanvas";
+import type { OrderItem, OrderStatus } from "./orders";
 
 type Total = { sum: number; unpriced: number };
 
 const fmtDate = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 
+export type OrderSlipSnapshot = {
+  ref: string;
+  at: string;
+  name: string;
+  phone: string;
+  delivery: "antar" | "ambil";
+  address: string;
+  note: string;
+  totalEst: number;
+  unpriced: number;
+  items: OrderItem[];
+};
+
+function orderBadge(status: OrderStatus): Invoice["status"] {
+  if (status === "baru") return { label: "Menunggu konfirmasi", kind: "piutang" };
+  if (status === "batal") return { label: "Dibatalkan", kind: "batal" };
+  if (status === "diproses") return { label: "Terkonfirmasi", kind: "lunas" };
+  if (status === "siap") return { label: "Terkonfirmasi · Siap", kind: "lunas" };
+  if (status === "dikirim") return { label: "Terkonfirmasi · Dikirim", kind: "lunas" };
+  return { label: "Terkonfirmasi · Selesai", kind: "lunas" };
+}
+
+/** Struk pesanan dari data server (untuk memperbarui PNG di halaman pembelian saat status berubah jadi Terkonfirmasi/Batal). */
+export function orderSlipImage(order: OrderSlipSnapshot, status: OrderStatus): Promise<Blob> {
+  const confirmed = status !== "baru" && status !== "batal";
+  const inv: Invoice = {
+    status: orderBadge(status),
+    info: [
+      { icon: "calendar", label: "Dipesan pada", value: `${fmtDate.format(new Date(order.at))} WIB` },
+      { icon: "receipt", label: "Nomor pesanan", value: order.ref },
+      { icon: "user", label: "Pemesan", value: order.name || "-", sub: order.phone || undefined },
+      { icon: "store", label: "Pengambilan", value: order.delivery === "ambil" ? "Ambil di toko" : `Diantar${order.address ? `: ${order.address}` : ""}` },
+      ...(order.note ? [{ icon: "note" as const, label: "Catatan", value: order.note }] : []),
+    ],
+    items: order.items.map((it) => ({
+      qty: it.qty,
+      name: it.name,
+      detail: [it.pack, it.price !== undefined ? formatRp(it.price) : "harga dikonfirmasi"].filter(Boolean).join(" · "),
+      amount: it.price !== undefined ? formatRp(it.price * it.qty) : "-",
+    })),
+    sums: [{ label: "Subtotal", value: formatRp(order.totalEst) }],
+    grand: { label: "Grand Total", value: formatRp(order.totalEst) },
+    grandNote: order.unpriced ? `+ ${order.unpriced} item harga dikonfirmasi admin` : undefined,
+    showBanks: status !== "selesai" && status !== "batal",
+    footer: {
+      title: confirmed ? "Pesanan sudah dikonfirmasi!" : "Terima kasih sudah memesan!",
+      sub: confirmed ? `Terima kasih telah berbelanja di ${contact.name}` : `Ongkir dikonfirmasi admin. ${contact.name}`,
+    },
+  };
+  return renderInvoice(inv);
+}
+
 /** Struk pesanan website sebagai gambar PNG (tampilan sama dengan kuitansi) untuk dikirim lewat WhatsApp. */
 export function orderImage(items: CartItem[], form: OrderForm, total: Total, ref: string): Promise<Blob> {
   const inv: Invoice = {
-    status: { label: "Menunggu konfirmasi", kind: "piutang" },
+    status: orderBadge("baru"),
     info: [
       { icon: "calendar", label: "Dipesan pada", value: `${fmtDate.format(new Date())} WIB` },
       { icon: "receipt", label: "Nomor pesanan", value: ref },

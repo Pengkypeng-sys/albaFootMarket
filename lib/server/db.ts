@@ -143,6 +143,22 @@ const schema = [
    )`,
   `CREATE INDEX IF NOT EXISTS security_bans_until ON security_bans (banned_until, first_at)`,
   `CREATE INDEX IF NOT EXISTS activity_action_at ON activity_log (action, at)`,
+  // Gambar PNG struk pesanan & kuitansi untuk tautan pratinjau WhatsApp (/struk/[id]); dibersihkan otomatis setelah kedaluwarsa.
+  `CREATE TABLE IF NOT EXISTS slips (
+     id TEXT PRIMARY KEY,
+     kind TEXT NOT NULL,
+     ref_id TEXT NOT NULL,
+     title TEXT NOT NULL,
+     description TEXT NOT NULL,
+     filename TEXT NOT NULL,
+     width INTEGER NOT NULL,
+     height INTEGER NOT NULL,
+     data BLOB NOT NULL,
+     created_at TEXT NOT NULL,
+     expires_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS slips_expires ON slips (expires_at)`,
+  `CREATE INDEX IF NOT EXISTS slips_ref ON slips (kind, ref_id)`,
 ];
 
 /** Kolom yang ditambahkan setelah rilis awal; ditambahkan sekali ke database lama. */

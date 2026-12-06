@@ -22,3 +22,19 @@ export function fileSlug(name: string): string {
     .slice(0, 30)
     .replace(/-+$/, "");
 }
+
+/** Unggah PNG struk/kuitansi ke server agar bisa dibagikan sebagai tautan pratinjau WhatsApp (`/struk/[id]`). Null bila gagal. */
+export async function uploadSlip(kind: "order" | "sale", ref: string, file: Blob): Promise<string | null> {
+  try {
+    const body = new FormData();
+    body.append("kind", kind);
+    body.append("ref", ref);
+    body.append("file", file, "slip.png");
+    const res = await fetch("/api/slips", { method: "POST", body });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { url?: string };
+    return data.url ? `${window.location.origin}${data.url}` : null;
+  } catch {
+    return null;
+  }
+}

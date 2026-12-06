@@ -203,13 +203,15 @@ export type ParsedOrder = {
   ref: string;
 };
 
-/** Teks pendamping gambar struk pesanan di WhatsApp (format pesan asli `orderMessage` tidak diubah; itu dibaca balik oleh Kasir). */
-export function orderCaption(items: CartItem[], form: OrderForm, total: CartApi["total"], ref: string): string {
+/** Teks pesanan WhatsApp beserta tautan struk PNG (format pesan asli `orderMessage` tidak diubah; itu dibaca balik oleh Kasir). */
+export function orderCaption(items: CartItem[], form: OrderForm, total: CartApi["total"], ref: string, slipUrl?: string | null): string {
   const line = (i: CartItem) => `• ${i.qty}× ${i.product.name}${i.subtotal === undefined ? "" : ` — ${formatRp(i.subtotal)}`}`;
   return [
     `Halo *${contact.name}* 👋`,
     "",
-    `Saya *${form.name || "pembeli"}* ingin memesan. Struk pesanan terlampir pada gambar di atas.`,
+    slipUrl
+      ? `Saya *${form.name || "pembeli"}* ingin memesan.\n🖼️ Struk pesanan (PNG):\n${slipUrl}`
+      : `Saya *${form.name || "pembeli"}* ingin memesan. Struk pesanan terlampir pada gambar di atas.`,
     "",
     `🧾 No. pesanan: *${ref}*`,
     ...items.map(line),

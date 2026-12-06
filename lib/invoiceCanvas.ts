@@ -28,7 +28,7 @@ export type Invoice = {
 
 const W = 440;
 const M = 19;
-const SCALE = 3;
+const SCALE = 2;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const INK = "#1d1612";
 const MUTED = "#6c6054";

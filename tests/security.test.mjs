@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -384,5 +384,75 @@ describe("masukan jahat", () => {
     assert.doesNotMatch(page, /<script>alert\(1\)<\/script>/);
     assert.doesNotMatch(page, /<img src=x onerror/);
     await call("/api/about", { method: "PUT", json: { reset: true }, cookie: ownerCookie, ip: nextIp() });
+  });
+
+  test("struk PNG (/api/slips dan /struk/[id]): wajib PNG valid, cocok pesanan/IP, staf untuk kuitansi, dan punya OG image", async () => {
+    const pngBytes = readFileSync("public/logo-mark.png");
+    const upload = (kind, ref, bytes, opts = {}) => {
+      const fd = new FormData();
+      fd.append("kind", kind);
+      fd.append("ref", ref);
+      fd.append("file", new Blob([bytes], { type: "image/png" }), "slip.png");
+      return call("/api/slips", { method: "POST", body: fd, ...opts });
+    };
+
+    // Origin asing ditolak; kuitansi tanpa login ditolak; pesanan fiktif ditolak.
+    assert.equal((await upload("order", "ABCDEF12", pngBytes, { origin: "https://evil.example", ip: nextIp() })).status, 403);
+    assert.equal((await upload("sale", "AFM-000000-001", pngBytes, { ip: nextIp() })).status, 401);
+    assert.equal((await upload("order", "TIDAKADA", pngBytes, { ip: nextIp() })).status, 404);
+
+    // Buat pesanan publik, unggah dari IP lain ditolak, bukan PNG ditolak, dari IP sama berhasil & idempoten.
+    const buyerIp = nextIp();
+    const ord = orderBody();
+    const createdOrder = await call("/api/orders", { method: "POST", json: ord, ip: buyerIp });
+    assert.equal(createdOrder.status, 200);
+    assert.equal((await upload("order", ord.ref, pngBytes, { ip: nextIp() })).status, 403, "IP lain bisa mengunggah struk pesanan orang");
+    assert.equal((await upload("order", ord.ref, Buffer.from("<html>bukan png</html>"), { ip: buyerIp })).status, 415);
+
+    const ok1 = await upload("order", ord.ref, pngBytes, { ip: buyerIp });
+    assert.equal(ok1.status, 200);
+    assert.match(ok1.data.url, /^\/struk\/[a-f0-9]{24}$/);
+    const ok2 = await upload("order", ord.ref, pngBytes, { ip: buyerIp });
+    assert.equal(ok2.data.id, ok1.data.id, "pesanan publik membuat gambar ganda");
+
+    const img = await call(ok1.data.imageUrl, { ip: nextIp() });
+    assert.equal(img.status, 200);
+    assert.equal(img.headers.get("content-type"), "image/png");
+    assert.equal(img.headers.get("x-content-type-options"), "nosniff");
+    const page = await call(ok1.data.url, { ip: nextIp() });
+    assert.equal(page.status, 200);
+    assert.match(page.text, /property="og:image"/);
+    assert.match(page.text, new RegExp(`/api/slips/${ok1.data.id}`));
+    assert.match(page.text, /noindex/i);
+    assert.match(page.text, /Menunggu konfirmasi/);
+
+    // Status awal belum dikonfirmasi dan tidak membocorkan nomor HP; setelah dikonfirmasi admin, berubah jadi Terkonfirmasi.
+    const stBefore = await call(`/api/slips/${ok1.data.id}/status`, { ip: nextIp() });
+    assert.equal(stBefore.status, 200);
+    assert.equal(stBefore.data.confirmed, false);
+    assert.equal(stBefore.data.status, "baru");
+    assert.doesNotMatch(stBefore.text, /0812/);
+    const confirm = await call(`/api/orders/${createdOrder.data.order.id}`, {
+      method: "PATCH",
+      json: { status: "diproses" },
+      cookie: ownerCookie,
+      ip: nextIp(),
+    });
+    assert.equal(confirm.status, 200);
+    const stAfter = await call(`/api/slips/${ok1.data.id}/status`, { ip: nextIp() });
+    assert.equal(stAfter.status, 200);
+    assert.equal(stAfter.data.confirmed, true);
+    assert.equal(stAfter.data.status, "diproses");
+    const pageAfter = await call(ok1.data.url, { ip: nextIp() });
+    assert.match(pageAfter.text, /Terkonfirmasi/);
+
+    // Kuitansi kasir oleh pemilik berhasil dan tampil di /struk/[id].
+    const sale = await call("/api/sales", { method: "POST", json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1 }] }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(sale.status, 200);
+    const slipSale = await upload("sale", sale.data.sale.id, pngBytes, { cookie: ownerCookie, ip: nextIp() });
+    assert.equal(slipSale.status, 200);
+    const salePage = await call(slipSale.data.url, { ip: nextIp() });
+    assert.equal(salePage.status, 200);
+    assert.match(salePage.text, /Kuitansi/);
   });
 });

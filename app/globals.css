@@ -4365,3 +4365,114 @@ main {
     animation: none;
   }
 }
+
+/* ---------- halaman struk / kuitansi publik ---------- */
+.slip-page {
+  display: grid;
+  justify-items: center;
+  gap: 1.2rem;
+}
+
+.slip-banner {
+  display: grid;
+  gap: 0.35rem;
+  width: min(100%, 440px);
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff8eb;
+  color: #5c3a00;
+}
+
+.slip-banner[data-tone="ok"] {
+  border-color: #bfe4c9;
+  background: #eaf6ee;
+  color: #0b5a23;
+}
+
+.slip-banner[data-tone="cancel"] {
+  border-color: #f3c4bf;
+  background: #fdecea;
+  color: #8f0b04;
+}
+
+.slip-banner-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.05rem;
+}
+
+.slip-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  background: #d98200;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.slip-banner[data-tone="wait"] .slip-dot {
+  width: 12px;
+  height: 12px;
+  margin-inline: 4px;
+  animation: slip-pulse 1.6s ease-in-out infinite;
+}
+
+.slip-banner[data-tone="ok"] .slip-dot {
+  background: #0b7a2f;
+}
+
+.slip-banner[data-tone="cancel"] .slip-dot {
+  background: #b00600;
+}
+
+.slip-banner p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.slip-banner small {
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  opacity: 0.88;
+}
+
+@keyframes slip-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(217, 130, 0, 0.55);
+  }
+  60% {
+    box-shadow: 0 0 0 8px rgba(217, 130, 0, 0);
+  }
+}
+
+.slip-card {
+  width: min(100%, 440px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 24px 60px -36px rgba(45, 25, 12, 0.45);
+}
+
+.slip-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.slip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.7rem;
+  width: min(100%, 440px);
+}

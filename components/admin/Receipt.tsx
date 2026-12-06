@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatRp } from "@/data/products";
 import { bankText, contact } from "@/lib/brand";
 import { waNumber } from "./OrdersManager";
-import { fileSlug } from "@/lib/logoImage";
+import { fileSlug, uploadSlip } from "@/lib/logoImage";
 import { saleImage } from "@/lib/receiptImage";
 import { changeOf, owed, type Sale } from "@/lib/sales";
 import { Icon, type IconName } from "./icons";
@@ -39,16 +39,25 @@ export function receiptText(s: Sale): string {
     .join("\n");
 }
 
-/** Teks pendamping gambar kuitansi di WhatsApp: sapaan, ringkasan, dan rekening bila masih ada tagihan. */
-export function receiptCaption(s: Sale): string {
+/** Teks kuitansi di WhatsApp: sapaan, tautan pratinjau PNG, ringkasan, dan rekening bila masih ada tagihan. */
+export function receiptCaption(s: Sale, slipUrl?: string | null): string {
   const left = owed(s);
   const sapa = s.buyer ? `Halo kak *${s.buyer}* 👋` : "Halo kak 👋";
-  if (s.status === "batal") return [sapa, "", `Transaksi *${s.id}* di ${contact.name} telah *dibatalkan*.${s.cancelReason ? `\nAlasan: ${s.cancelReason}` : ""}`, "", `Info lebih lanjut: ${contact.phone}`].join("\n");
+  if (s.status === "batal") {
+    return [
+      sapa,
+      "",
+      `Transaksi *${s.id}* di ${contact.name} telah *dibatalkan*.${s.cancelReason ? `\nAlasan: ${s.cancelReason}` : ""}`,
+      ...(slipUrl ? ["", `🖼️ Kuitansi (PNG):\n${slipUrl}`] : []),
+      "",
+      `Info lebih lanjut: ${contact.phone}`,
+    ].join("\n");
+  }
   return [
     sapa,
     "",
     `Terima kasih sudah berbelanja di *${contact.name}* 🙏`,
-    "Kuitansi pembelian kakak terlampir pada gambar di atas.",
+    slipUrl ? `🖼️ Kuitansi pembelian (PNG):\n${slipUrl}` : "Kuitansi pembelian kakak terlampir pada gambar di atas.",
     "",
     `🧾 No. kuitansi: *${s.id}*`,
     `📅 ${formatWaktu(s.at)}`,
@@ -102,37 +111,36 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
     }
   };
 
-  /** Kirim kuitansi sebagai gambar. Ada nomor HP pembeli: chat langsung dibuka ke nomor itu dan gambar disalin untuk ditempel. Tanpa nomor: lembar bagikan di HP. */
+  /** Simpan kuitansi PNG di server, lalu langsung buka chat WhatsApp ke nomor pembeli berisi teks + tautan pratinjau PNG (cukup tekan Kirim). */
   const send = async () => {
     setHint("");
     setBusy("wa");
     const to = waNumber(sale.phone ?? "");
-    const caption = receiptCaption(sale);
-    const chat = `https://wa.me/${to}?text=${encodeURIComponent(caption)}`;
-    // Tab dibuka lebih dulu (langsung dari klik) supaya tidak diblokir browser; isinya diarahkan setelah gambar siap.
-    const tab = to ? window.open("about:blank", "_blank") : null;
+    // Tab dibuka lebih dulu (langsung dari klik) supaya tidak diblokir browser; isinya diarahkan setelah tautan kuitansi siap.
+    const tab = window.open("about:blank", "_blank");
     const openChat = (url: string) => {
-      if (tab) tab.location.href = url;
+      if (tab && !tab.closed) tab.location.href = url;
       else window.open(url, "_blank", "noopener,noreferrer");
     };
     try {
-      let file: File;
-      try {
-        file = await makeFile();
-      } catch {
+      const blob = await saleImage(sale).catch(() => null);
+      if (!blob) {
         // Gambar gagal dibuat (mis. browser lama): kirim teks seperti sebelumnya.
         openChat(`https://wa.me/${to}?text=${encodeURIComponent(receiptText(sale))}`);
         setHint("Gambar gagal dibuat; teks kuitansi dibuka di WhatsApp.");
         return;
       }
-      if (!to && navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], text: caption });
-          return;
-        } catch (e) {
-          if ((e as Error).name === "AbortError") return; // staf membatalkan
-        }
+      const slipUrl = await uploadSlip("sale", sale.id, blob);
+      if (slipUrl) {
+        const caption = receiptCaption(sale, slipUrl);
+        setHint(
+          `Chat WhatsApp${to ? ` ke ${sale.buyer || sale.phone}` : ""} dibuka dengan kuitansi PNG dan teks. Tunggu pratinjau gambar muncul lalu tekan Kirim.`,
+        );
+        openChat(`https://wa.me/${to}?text=${encodeURIComponent(caption)}`);
+        return;
       }
+      // Cadangan bila unggah gambar gagal: salin/unduh gambar seperti sebelumnya.
+      const file = new File([blob], fileName, { type: "image/png" });
       try {
         await navigator.clipboard.write([new ClipboardItem({ "image/png": file })]);
         setHint(`Gambar kuitansi disalin. Di chat WhatsApp${to ? ` ke ${sale.buyer || sale.phone}` : ""} yang terbuka, tempel (Ctrl+V) lalu kirim.`);
@@ -144,7 +152,7 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         setHint("Gambar kuitansi tersimpan. Lampirkan gambar itu di chat WhatsApp yang terbuka.");
       }
-      openChat(chat);
+      openChat(`https://wa.me/${to}?text=${encodeURIComponent(receiptCaption(sale))}`);
     } finally {
       setBusy(null);
     }
