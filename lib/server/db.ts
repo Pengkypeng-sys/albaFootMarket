@@ -268,6 +268,17 @@ async function migrate(db: Client) {
       "write",
     );
   }
+  // Sebutan varian roti canai dari pemilik: "Ori" dan "Milky" (sebelumnya Original/Susu). Sekali saja.
+  if ((await db.execute({ sql: "SELECT 1 FROM meta WHERE key = 'canai_flavors_20261206'" })).rows.length === 0) {
+    await db.batch(
+      [
+        { sql: "UPDATE products SET data = json_set(data, '$.name', 'Roti Canai Ori', '$.flavor', 'Ori') WHERE slug = 'roti-canai-original'", args: [] },
+        { sql: "UPDATE products SET data = json_set(data, '$.name', 'Roti Canai Milky', '$.flavor', 'Milky') WHERE slug = 'roti-canai-susu'", args: [] },
+        { sql: "INSERT OR IGNORE INTO meta (key, value) VALUES ('canai_flavors_20261206', '1')", args: [] },
+      ],
+      "write",
+    );
+  }
 }
 
 async function seed(db: Client) {

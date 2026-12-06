@@ -38,7 +38,7 @@ Kosongkan: `localStorage.removeItem("alba-cart-v1")`.
 
 ## Kasus uji
 
-Harga acuan (dari data saat ini): Kulit Sambosa Large Rp 45.000, Sambosa Daging Rp 40.000, Roti Canai Original Rp 30.000, Teh Rempah Adheni Rp 15.000. Kurma tanpa harga.
+Harga acuan (dari data saat ini): Kulit Sambosa Large Rp 45.000, Sambosa Daging Rp 40.000, Roti Canai Ori Rp 30.000, Teh Rempah Adheni Rp 15.000. Kurma tanpa harga.
 
 | # | Keranjang | Subtotal per baris | Total | Catatan di total |
 | --- | --- | --- | --- | --- |

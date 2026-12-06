@@ -87,7 +87,7 @@ Pembeli yang menekan **Kirim pesanan via WhatsApp** di keranjang otomatis tercat
 5. **Pemilik**: kolom **Potongan (Rp)**; bila ada diskon pelanggan juga, yang lebih besar dipakai (tidak dijumlahkan). Sales toko tidak punya kolom ini.
 6. **Pemilik dan Sales kanvasing**: kolom **Dibayar**. Isi lebih kecil dari tagihan = sisanya **piutang**; kosong = lunas. Centang **Harga grosir** untuk harga grosir (hanya bila jumlahnya mencapai minimum).
 7. Pesanan dari website otomatis tercatat di menu **Pesanan** (gambar struk PNG di WhatsApp hanya untuk dibaca; tidak bisa ditempel). Pesan **teks** WhatsApp lama yang belum tercatat: buka **Tempel pesan WhatsApp**, tempel seluruh pesan, klik **Isi kasir**, periksa, lalu simpan.
-8. Menekan **Simpan transaksi** membuka jendela **Konfirmasi transaksi**: periksa barang dan total, **pilih atau ganti metode bayar** (Tunai / Transfer / QRIS), lalu tekan **Simpan transaksi** lagi. Untuk Transfer dan QRIS, centang dulu **Uang ... sudah masuk**; tombol simpan baru aktif setelah itu (QRIS punya tombol **Tampilkan QR toko** di jendela ini). **Kembali** menutup jendela tanpa menyimpan. Setelah disimpan terbit kuitansi bernomor `AFM-YYMMDD-001` (urut per hari) yang memuat potongan, pembayaran, kembalian, dan sisa tagihan. Dari kuitansi: **Cetak / PDF** atau **Kirim WhatsApp**.
+8. Menekan **Simpan transaksi** membuka jendela **Konfirmasi transaksi**: periksa barang dan total, **pilih atau ganti metode bayar** (Tunai / Transfer / QRIS), lalu tekan **Simpan transaksi** lagi. Untuk Transfer dan QRIS, centang dulu **Uang ... sudah masuk**; tombol simpan baru aktif setelah itu (QRIS punya tombol **Tampilkan QR toko** di jendela ini). **Kembali** menutup jendela tanpa menyimpan. Setelah disimpan terbit kuitansi bernomor `AFM-YYMMDD-001` (urut per hari) yang memuat potongan, pembayaran, kembalian, dan sisa tagihan. Dari kuitansi: **Unduh PNG** (gambar kuitansi) atau **Kirim WhatsApp** (gambar kuitansi, bukan teks).
 9. Jumlah melebihi stok ditolak dengan pesan "Stok ... tinggal N".
 
 ## 6. Laporan penjualan, piutang, dan Excel/CSV
@@ -176,6 +176,6 @@ Lakukan pemeriksaan ini setiap kali menambah akun, dan rutin sebulan sekali.
 - Piutang dicatat per transaksi; belum ada tanggal jatuh tempo atau pengingat tagihan.
 - Stok satu angka per produk; belum ada stok terpisah toko dan mobil kanvasing.
 - Cetak ke printer thermal belum diuji di perangkat fisik.
-- Foto produk di website: sambosa, kebab mozarella, roti canai original, onde-onde, dan kulit sambosa sudah foto kemasan asli. Kebab daging, roti canai susu, minuman, camilan, kurma, dan bumbu masih foto contoh sampai fotonya ada (ganti di **Produk & Foto**).
+- Foto produk di website: sambosa, kebab mozarella, roti canai ori, onde-onde, dan kulit sambosa sudah foto kemasan asli. Kebab daging, roti canai milky, minuman, camilan, kurma, dan bumbu masih foto contoh sampai fotonya ada (ganti di **Produk & Foto**).
 - Struk pesanan PNG dikirim lewat lembar bagikan HP atau ditempel manual di komputer. Nomor tujuan tidak terisi otomatis di HP, dan jalur ini belum diuji di HP asli.
 - Pelanggan dikenali dari nomor HP. Pesanan tanpa nomor HP tidak mendaftarkan pelanggan.

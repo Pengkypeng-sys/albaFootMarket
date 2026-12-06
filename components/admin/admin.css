@@ -2845,6 +2845,17 @@ body:has(.adm-shell) {
   background: #fff;
 }
 
+.rc-hint {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: #fff;
+  color: #6c6054;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  text-align: center;
+}
+
 .rc-wide {
   width: min(100%, 520px);
 }

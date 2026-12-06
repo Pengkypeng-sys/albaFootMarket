@@ -45,7 +45,7 @@ const slides: BannerSlide[] = [
     tagline: "Tekstur berlapis khas yang garing di luar dan lembut di dalam. Sangat nikmat disajikan dengan kuah kari gurih atau taburan gula & susu kental manis.",
     badge: "✨ Gurih & Berlapis",
     image: "/products/roti-canai-original.jpg",
-    alt: "Roti Chane Original Albafroz dengan roti canai berlapis keemasan",
+    alt: "Roti Chane Ori Albafroz dengan roti canai berlapis keemasan",
     highlights: ["Tekstur berlapis autentik", "Aroma butter menggugah selera", "Bisa manis maupun gurih"],
   },
   {

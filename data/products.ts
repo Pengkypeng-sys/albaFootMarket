@@ -53,7 +53,7 @@ export type Product = {
 };
 
 // Foto kemasan asli: /products/<slug>.jpg. Foto generik (Wikimedia, lisensi di ATRIBUSI.md) hanya untuk produk yang belum punya foto asli.
-// TODO: foto asli kebab daging, roti canai susu, dan varian lain yang masih pakai foto generik
+// TODO: foto asli kebab daging, roti canai milky, dan varian lain yang masih pakai foto generik
 const kebabImg = "/products/kebab.jpg";
 const canaiImg = "/products/roti-canai.jpg";
 const camilanImg = "/products/camilan.jpg";
@@ -214,26 +214,26 @@ export const products: Product[] = [
   },
   {
     slug: "roti-canai-original",
-    name: "Roti Canai Original",
+    name: "Roti Canai Ori",
     category: "canai",
     pack: "Isi 5",
-    flavor: "Original",
+    flavor: "Ori",
     summary: "Roti canai beku. Tinggal panaskan.",
     price: 30000,
-    keywords: "roti canai chane cane prata paratha original beku frozen sarapan",
+    keywords: "roti canai chane cane prata paratha ori original beku frozen sarapan",
     featured: true,
     image: "/products/roti-canai-original.jpg",
     imageAlt: "Roti canai",
   },
   {
     slug: "roti-canai-susu",
-    name: "Roti Canai Susu",
+    name: "Roti Canai Milky",
     category: "canai",
     pack: "Isi 5",
-    flavor: "Susu",
+    flavor: "Milky",
     summary: "Roti canai beku rasa susu.",
     price: 32500,
-    keywords: "roti canai chane cane prata paratha susu milk beku frozen",
+    keywords: "roti canai chane cane prata paratha susu milky milk beku frozen",
     image: canaiImg,
     imageAlt: "Roti canai",
   },

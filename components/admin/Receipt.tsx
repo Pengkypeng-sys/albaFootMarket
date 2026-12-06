@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { formatRp } from "@/data/products";
 import { contact } from "@/lib/brand";
+import { saleImage } from "@/lib/receiptImage";
 import { changeOf, owed, type Sale } from "@/lib/sales";
 import { Icon, type IconName } from "./icons";
 
@@ -46,12 +48,76 @@ function Info({ icon, label, children }: { icon: IconName; label: string; childr
   );
 }
 
-/** Lembar kuitansi + tombol; hanya .receipt yang ikut tercetak. */
+/** Lembar kuitansi + tombol unduh/kirim gambar. */
 export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) {
   const left = owed(sale);
   const change = changeOf(sale);
   const cancelled = sale.status === "batal";
   const delivery = sale.delivery === "antar" ? `Diantar${sale.address ? `: ${sale.address}` : ""}` : sale.delivery === "ambil" ? "Ambil di toko" : "";
+  const [busy, setBusy] = useState<"png" | "wa" | null>(null);
+  const [hint, setHint] = useState("");
+  const fileName = `kuitansi-${sale.id.replace(/[^\w-]+/g, "-")}.png`;
+
+  const makeFile = async () => new File([await saleImage(sale)], fileName, { type: "image/png" });
+
+  const download = async () => {
+    setHint("");
+    setBusy("png");
+    try {
+      const file = await makeFile();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(file);
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setHint("Gambar kuitansi diunduh.");
+    } catch {
+      setHint("Gambar gagal dibuat. Coba lagi.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Kirim kuitansi sebagai gambar: lembar bagikan di HP, atau salin/unduh gambar lalu buka chat WhatsApp. */
+  const send = async () => {
+    setHint("");
+    setBusy("wa");
+    try {
+      let file: File;
+      try {
+        file = await makeFile();
+      } catch {
+        // Gambar gagal dibuat (mis. browser lama): kirim teks seperti sebelumnya.
+        window.open(`https://wa.me/?text=${encodeURIComponent(receiptText(sale))}`, "_blank", "noopener,noreferrer");
+        setHint("Gambar gagal dibuat; teks kuitansi dibuka di WhatsApp.");
+        return;
+      }
+      const caption = `Kuitansi ${sale.id} - ${contact.name}`;
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], text: caption });
+          return;
+        } catch (e) {
+          if ((e as Error).name === "AbortError") return; // staf membatalkan
+        }
+      }
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": file })]);
+        setHint("Gambar kuitansi disalin. Di chat WhatsApp yang terbuka, tempel (Ctrl+V) lalu kirim.");
+      } catch {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(file);
+        a.download = file.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        setHint("Gambar kuitansi tersimpan. Lampirkan gambar itu di chat WhatsApp yang terbuka.");
+      }
+      window.open(`https://wa.me/?text=${encodeURIComponent(caption)}`, "_blank", "noopener,noreferrer");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div className="rc-bg" onClick={onClose} role="presentation">
       <div className="rc-wrap rc-invoice" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Kuitansi ${sale.id}`}>
@@ -141,16 +207,17 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
           </footer>
         </article>
         <div className="rc-actions">
-          <button className="btn btn-red" type="button" onClick={() => window.print()}>
-            Cetak / PDF
+          <button className="btn btn-red" type="button" onClick={download} disabled={busy !== null}>
+            {busy === "png" ? "Menyiapkan gambar…" : "Unduh PNG"}
           </button>
-          <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(receiptText(sale))}`} target="_blank" rel="noreferrer">
-            Kirim WhatsApp
-          </a>
+          <button className="btn" type="button" onClick={send} disabled={busy !== null}>
+            {busy === "wa" ? "Menyiapkan gambar…" : "Kirim WhatsApp"}
+          </button>
           <button className="btn" type="button" onClick={onClose}>
             Tutup
           </button>
         </div>
+        {hint ? <p className="rc-hint" role="status">{hint}</p> : null}
       </div>
     </div>
   );
