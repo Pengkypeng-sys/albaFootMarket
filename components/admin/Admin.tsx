@@ -25,6 +25,7 @@ import { ActivityView } from "./ActivityView";
 import { AboutEditor } from "./AboutEditor";
 import { ConfirmProvider, useConfirm } from "./Confirm";
 import { Panduan } from "./Panduan";
+import { SecurityCard } from "./SecurityCard";
 import { useOrders } from "./useOrders";
 import { StockHistory } from "./StockHistory";
 import { QrisCard } from "./Qris";
@@ -297,7 +298,7 @@ export function Admin() {
           {tab === "aktivitas" ? <ActivityView /> : null}
 
           {tab === "settings" ? (
-            <SettingsView auth={auth} sales={sales} orders={ordersApi.orders} stock={stock} canBackup={can(role, "sales_all")} />
+            <SettingsView auth={auth} sales={sales} orders={ordersApi.orders} stock={stock} canBackup={can(role, "sales_all")} onOpenActivity={() => setTab("aktivitas")} />
           ) : null}
 
           {tab === "tentang" ? <AboutEditor /> : null}
@@ -577,12 +578,14 @@ function SettingsView({
   orders,
   stock,
   canBackup,
+  onOpenActivity,
 }: {
   auth: { user: { id: number } | null; changePassword: (current: string, next: string) => Promise<string | null> };
   sales: Sale[];
   orders: Order[];
   stock: Stock;
   canBackup: boolean;
+  onOpenActivity: () => void;
 }) {
   const backupData = () => {
     const data = {
@@ -639,6 +642,8 @@ function SettingsView({
           )}
         </ChartCard>
       </div>
+
+      {canBackup ? <SecurityCard onOpenActivity={onOpenActivity} /> : null}
 
       {auth.user ? <PasswordCard selfId={auth.user.id} changeOwn={auth.changePassword} /> : null}
 

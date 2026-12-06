@@ -4072,3 +4072,113 @@ main {
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+/* ===== halaman loading (skeleton) ===== */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sk {
+  display: block;
+  min-height: 0.6rem;
+  border-radius: 10px;
+  background: linear-gradient(100deg, #efe6dc 30%, #f9f3ec 50%, #efe6dc 70%);
+  background-size: 220% 100%;
+  animation: sk-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes sk-shimmer {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -90% 0;
+  }
+}
+
+.sk-card {
+  pointer-events: none;
+}
+
+.sk-photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 0;
+}
+
+.sk-gallery {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 28px;
+}
+
+.sk-about-photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 24px;
+}
+
+.sk-map {
+  width: 100%;
+  min-height: 340px;
+  border-radius: 20px;
+}
+
+.sk-admin {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 100dvh;
+  background: #f5ede5;
+}
+
+.sk-admin-side {
+  display: grid;
+  align-content: start;
+  gap: 0.7rem;
+  padding: 1.4rem 1rem;
+  background: #1d1612;
+}
+
+.sk-dark {
+  background: linear-gradient(100deg, #2b221c 30%, #3a2f27 50%, #2b221c 70%);
+  background-size: 220% 100%;
+}
+
+.sk-admin-main {
+  display: grid;
+  align-content: start;
+  gap: 1.2rem;
+  padding: 1.6rem clamp(1rem, 3vw, 2rem);
+}
+
+.sk-admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 760px) {
+  .sk-admin {
+    grid-template-columns: 1fr;
+  }
+  .sk-admin-side {
+    display: none;
+  }
+  .sk-map {
+    min-height: 260px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+  }
+}

@@ -42,3 +42,6 @@ export type Order = {
   updatedAt: string;
   updatedBy: string;
 };
+
+/** Nama kolom umpan (tersembunyi) di form pesanan; dipakai form di browser dan server (app/api/orders). Pengunjung tidak pernah mengisinya. */
+export const HONEYPOT_FIELD = "pesan_ekstra_1";

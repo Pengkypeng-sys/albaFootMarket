@@ -73,13 +73,30 @@ export function sameOrigin(req: Request): boolean {
 }
 
 /**
- * IP pengunjung dari header yang diisi hosting. Vercel menimpa header ini; bila di belakang proxy lain, mengambil entri
- * terakhir (ditambahkan proxy terdekat), bukan entri pertama yang bisa dipalsukan pengunjung.
+ * IPv6 diringkas ke awalan /64 (satu pelanggan biasanya mendapat seluruh /64): tanpa ini penyerang cukup memutar 2^64 alamat
+ * untuk lolos dari batas dan blokir per-IP. IPv4 dan alamat IPv4-mapped (::ffff:a.b.c.d) dikembalikan apa adanya.
+ */
+export function normalizeIp(raw: string): string {
+  const ip = raw.trim().replace(/^\[|\]$/g, "").split("%")[0].toLowerCase();
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(ip);
+  if (mapped) return mapped[1];
+  if (!ip.includes(":")) return ip;
+  const [head, tail = ""] = ip.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = ip.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return `${groups.slice(0, 4).map((g) => (g || "0").padStart(4, "0")).join(":")}::/64`;
+}
+
+/**
+ * IP pengunjung dari header yang diisi hosting. Di Vercel, `x-vercel-forwarded-for` diisi platform dan tidak bisa dipalsukan.
+ * Di luar Vercel header itu TIDAK dipercaya (pengunjung bisa mengirimnya sendiri): dipakai `x-real-ip`, lalu entri terakhir
+ * `x-forwarded-for` (ditambahkan proxy terdekat, bukan entri pertama yang bisa dipalsukan). Tanpa header = satu kunci bersama "lokal".
  */
 export function clientIp(req: Request): string {
   const h = req.headers;
-  const ip = h.get("x-vercel-forwarded-for") ?? h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",").at(-1);
-  return (ip ?? "lokal").trim().slice(0, 64);
+  const ip = (process.env.VERCEL ? h.get("x-vercel-forwarded-for") : null) ?? h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",").at(-1);
+  return normalizeIp(ip ?? "lokal").slice(0, 64);
 }
 
 /**

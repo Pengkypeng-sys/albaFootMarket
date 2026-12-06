@@ -124,6 +124,13 @@ const schema = [
      detail TEXT NOT NULL DEFAULT ''
    )`,
   `CREATE INDEX IF NOT EXISTS activity_user ON activity_log (user_id, id)`,
+  // Skor kecurigaan per IP (di-hash) dari perangkap keamanan; IP dengan banned_until di masa depan ditolak di login dan pesanan.
+  `CREATE TABLE IF NOT EXISTS security_bans (
+     ip_hash TEXT PRIMARY KEY,
+     score INTEGER NOT NULL,
+     first_at INTEGER NOT NULL,
+     banned_until INTEGER NOT NULL DEFAULT 0
+   )`,
   `CREATE TABLE IF NOT EXISTS customers (
      id INTEGER PRIMARY KEY AUTOINCREMENT,
      name TEXT NOT NULL,
@@ -134,6 +141,8 @@ const schema = [
      note TEXT NOT NULL DEFAULT '',
      created_at TEXT NOT NULL
    )`,
+  `CREATE INDEX IF NOT EXISTS security_bans_until ON security_bans (banned_until, first_at)`,
+  `CREATE INDEX IF NOT EXISTS activity_action_at ON activity_log (action, at)`,
 ];
 
 /** Kolom yang ditambahkan setelah rilis awal; ditambahkan sekali ke database lama. */
@@ -172,10 +181,16 @@ async function migrate(db: Client) {
   }
   // Nomor kembar dari data lama (mis. "0812…" dan "+62 812…"): hanya yang tertua memegang kunci, sisanya dikosongkan agar
   // indeks unik di bawah tidak gagal dan menjatuhkan seluruh situs.
-  await db.execute(
-    "UPDATE customers SET phone_key = '' WHERE phone_key <> '' AND id NOT IN (SELECT MIN(id) FROM customers WHERE phone_key <> '' GROUP BY phone_key)",
-  );
-  await db.execute("CREATE UNIQUE INDEX IF NOT EXISTS customers_phone_key ON customers (phone_key) WHERE phone_key <> ''");
+  const dedupe =
+    "UPDATE customers SET phone_key = '' WHERE phone_key <> '' AND id NOT IN (SELECT MIN(id) FROM customers WHERE phone_key <> '' GROUP BY phone_key)";
+  await db.execute(dedupe);
+  try {
+    await db.execute("CREATE UNIQUE INDEX IF NOT EXISTS customers_phone_key ON customers (phone_key) WHERE phone_key <> ''");
+  } catch {
+    // Instance lama menyisipkan nomor kembar di sela dedupe dan pembuatan indeks: ulangi sekali.
+    await db.execute(dedupe);
+    await db.execute("CREATE UNIQUE INDEX IF NOT EXISTS customers_phone_key ON customers (phone_key) WHERE phone_key <> ''");
+  }
   // Transaksi sebelum fitur pembayaran dianggap lunas pada saat transaksi; sekali saja agar piutang tidak ikut terisi.
   const done = await db.execute({ sql: "SELECT 1 FROM meta WHERE key = 'payments_backfilled'" });
   if (done.rows.length === 0) {
@@ -265,6 +280,8 @@ async function seed(db: Client) {
           args: [p.slug, i, JSON.stringify(p)],
         })),
         { sql: "INSERT OR IGNORE INTO meta (key, value) VALUES ('seeded', '1')", args: [] },
+        // Katalog bawaan sudah memuat produk dari migrasi di bawah; tandai selesai agar tidak disisipkan ulang (mis. setelah pemilik menghapusnya).
+        { sql: "INSERT OR IGNORE INTO meta (key, value) VALUES ('catalog_20261206', '1'), ('catalog_20261206_tortilla', '1')", args: [] },
       ],
       "write",
     );

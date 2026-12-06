@@ -141,6 +141,16 @@ Website punya halaman **Tentang** (`/tentang`, ada di menu atas dan footer). Seb
 
 Produk yang stoknya diatur dan mencapai 0 tampil dengan foto diredupkan dan **stiker "Stok Habis"** di kartu produk dan di halaman detail, tombol pesannya nonaktif. Isi stok lagi di menu **Stok** agar stiker hilang. Produk yang stoknya "belum diatur" dan produk pre-order tidak pernah berstiker.
 
+## 8d. Pemeriksaan keamanan dan peringatan (Pemilik)
+
+Menu **Pengaturan → Pemeriksaan keamanan** memeriksa hal-hal yang sering terlupa:
+
+- **ADMIN_PASSWORD sudah dihapus dari hosting?** Bila belum (tanda ✗), hapus di Vercel: Settings, Environment Variables.
+- **Peringatan 24 jam dan IP diblokir.** Situs memasang **jebakan** yang tidak pernah disentuh pengunjung biasa: jalur yang dicari pemindai, kolom tersembunyi di form pesanan, dan username umpan seperti `admin`. Yang menyentuhnya diblokir dari login dan pesanan, dan muncul **peringatan merah di menu Aktivitas**. Bila Wi-Fi toko atau jaringan operator ikut terblokir, tekan **Cabut blokir**.
+- **Periksa password staf**: mencoba belasan tebakan paling umum (mis. "bismillah", username sendiri, 12345678) pada setiap akun. Akun yang ketahuan harus diatur ulang di **Akun Staf**. Password baru minimal 10 karakter dan bukan kata umum.
+
+Lakukan pemeriksaan ini setiap kali menambah akun, dan rutin sebulan sekali.
+
 ## 9. Cadangan data (Pemilik)
 
 **Pengaturan > Unduh Backup Lengkap (.JSON)** berisi transaksi (beserta pembayaran dan modal per barang), pesanan, dan stok. Karena memuat modal, simpan berkas ini sendiri dan jangan dibagikan. Produk, foto, dan riwayat stok tidak ikut berkas ini. Cadangkan database lewat dasbor Turso. Unduh backup berkala dan simpan di tempat lain.

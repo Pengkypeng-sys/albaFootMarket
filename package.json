@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test:security": "node --test --test-concurrency=1 tests/security.test.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "overrides": {
     "postcss": "^8.5.33"

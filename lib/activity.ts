@@ -19,6 +19,7 @@ export const ACTIONS = {
   password: "Ganti password",
   qris: "Ubah QRIS",
   about: "Ubah halaman Tentang",
+  security: "Peringatan keamanan",
 } as const;
 
 export type ActionKey = keyof typeof ACTIONS;
@@ -28,11 +29,12 @@ export const GROUPS: { id: string; label: string; actions: ActionKey[] }[] = [
   { id: "stock", label: "Stok & produk", actions: ["stock", "product_save", "product_delete", "cost"] },
   { id: "orders", label: "Pesanan", actions: ["order_new", "order_edit"] },
   { id: "customers", label: "Pelanggan", actions: ["customer_save", "customer_delete"] },
-  { id: "account", label: "Akun & keamanan", actions: ["login", "login_gagal", "user_add", "user_edit", "user_delete", "password", "qris", "about"] },
+  { id: "account", label: "Akun & keamanan", actions: ["login", "login_gagal", "user_add", "user_edit", "user_delete", "password", "qris", "about"]},
+  { id: "security", label: "Keamanan", actions: ["security"] },
 ];
 
 /** Tindakan yang perlu perhatian pemilik: dibatalkan, dihapus, atau percobaan masuk yang gagal. */
-export const ALERT_ACTIONS: readonly ActionKey[] = ["login_gagal", "sale_cancel", "product_delete", "user_delete"];
+export const ALERT_ACTIONS: readonly ActionKey[] = ["security", "login_gagal", "sale_cancel", "product_delete", "user_delete"];
 
 export type ActivityEntry = { id: number; at: string; userId: number | null; userName: string; role: string; action: ActionKey; detail: string };
 

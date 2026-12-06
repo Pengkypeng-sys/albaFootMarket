@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CartLines, CartTotal } from "@/components/CartLines";
 import { newOrderRef, orderMessage, useCart, type OrderForm } from "@/lib/cart";
 import { OrderReview } from "@/components/OrderReview";
+import { HONEYPOT_FIELD } from "@/lib/orders";
 import { orderImage } from "@/lib/orderImage";
 import { waLink } from "@/lib/brand";
 
@@ -16,6 +17,7 @@ export default function CartPage() {
   const [ref, setRef] = useState("");
   const [sending, setSending] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [trap, setTrap] = useState(""); // kolom umpan: manusia tidak pernah mengisinya
   const [hint, setHint] = useState("");
   useEffect(() => setRef(newOrderRef()), []);
 
@@ -30,6 +32,7 @@ export default function CartPage() {
       keepalive: true,
       body: JSON.stringify({
         ref,
+        [HONEYPOT_FIELD]: trap,
         name: form.name,
         phone: form.phone,
         mode: form.mode,
@@ -99,6 +102,13 @@ export default function CartPage() {
           </div>
           <form className="form" onSubmit={(e) => e.preventDefault()}>
             <CartTotal />
+            {/* Kolom umpan untuk bot pengisi form: di luar layar, tidak bisa difokus, tidak dibaca pembaca layar. */}
+            <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", width: 1, height: 1, overflow: "hidden" }}>
+              <label>
+                Jangan diisi
+                <input name={HONEYPOT_FIELD} value={trap} onChange={(e) => setTrap(e.target.value)} tabIndex={-1} autoComplete="off" data-lpignore="true" data-1p-ignore="true" />
+              </label>
+            </div>
             <label className="field">
               Nama
               <input value={form.name} onChange={(e) => set({ name: e.target.value })} autoComplete="name" required />

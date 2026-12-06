@@ -11,14 +11,27 @@ type Ctx = { params: Promise<{ slug: string }> };
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Nama properti bawaan JavaScript: bila dipakai sebagai kunci objek di dashboard bisa merusak ringkasan. */
-const RESERVED_SLUGS = new Set(["constructor", "prototype", "tostring", "valueof", "hasownproperty"]);
+const RESERVED_SLUGS = new Set(["constructor", "prototype"]);
 const MAX_MORE = 7;
 
 const validCategory = (c: unknown): c is CategoryId => categories.some((x) => x.id === c && x.id !== "semua");
 
-/** Foto boleh berasal dari aset situs, foto unggahan sendiri, atau https. */
-const validSrc = (s: unknown): s is string =>
-  typeof s === "string" && s.length < 500 && (s.startsWith("/products/") || s.startsWith("/hero/") || s.startsWith("/api/photos/") || s.startsWith("https://"));
+/**
+ * Foto boleh berasal dari aset situs, foto unggahan sendiri, atau gambar Unsplash. Alamat lain ditolak: gambar dari server pihak
+ * ketiga bisa dipakai melacak pengunjung, dan CSP (next.config.ts) juga hanya mengizinkan sumber ini. Pola ketat, tanpa "." atau "%".
+ */
+const LOCAL_SRC = /^\/(?:products|hero)\/[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9]+)?$/i;
+const PHOTO_SRC = /^\/api\/photos\/[a-f0-9]{24}$/;
+const validSrc = (s: unknown): s is string => {
+  if (typeof s !== "string" || s.length >= 500) return false;
+  if (LOCAL_SRC.test(s) || PHOTO_SRC.test(s)) return true;
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" && u.hostname === "images.unsplash.com" && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+};
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const money = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 1_000_000_000 ? Math.round(v) : undefined);

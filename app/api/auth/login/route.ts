@@ -1,7 +1,9 @@
+import { after } from "next/server";
 import { logActivity } from "@/lib/server/activity";
 import { clientIp, fail, ok, readJson, sameOrigin, startSession } from "@/lib/server/auth";
 import { getDb } from "@/lib/server/db";
 import { hashPassword, verifyPassword } from "@/lib/server/password";
+import { isBanned, isDecoyUsername, reportThreat } from "@/lib/server/security";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,8 @@ export async function POST(req: Request) {
   const password = typeof body?.password === "string" ? body.password : "";
   if (!username || !password) return fail(400, "Isi username dan password.");
   if (password.length > 200) return fail(401, "Username atau password salah.");
+
+  if (await isBanned(req)) return fail(429, "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.");
 
   const db = await getDb();
   const ipKey = `ip:${clientIp(req)}`;
@@ -48,6 +52,8 @@ export async function POST(req: Request) {
   const row = res.rows[0];
   const valid = await verifyPassword(password, row ? String(row.pass_hash) : await dummyHash);
   if (!row || !valid) {
+    // Username umpan (admin, root, …) yang memang tidak ada: ciri penebak password, bukan staf yang lupa username.
+    if (!row && isDecoyUsername(username)) after(() => reportThreat(req, "login_umpan", `username "${username}"`, 1));
     if (row) await logActivity({ id: Number(row.id), name: String(row.name), role: String(row.role) }, "login_gagal", `IP ${clientIp(req)}`);
     return fail(401, "Username atau password salah.");
   }

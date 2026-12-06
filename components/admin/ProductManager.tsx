@@ -509,7 +509,7 @@ export function ProductManager() {
                     </button>
 
                     <label className="field">
-                      <span>Atau tautan gambar</span>
+                      <span>Atau tautan gambar (hanya dari images.unsplash.com)</span>
                       <input
                         type="url"
                         value={formImage.startsWith("https://") ? formImage : ""}

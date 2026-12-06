@@ -160,6 +160,18 @@ const sections: Section[] = [
     ],
   },
   {
+    id: "keamanan",
+    title: "Pemeriksaan keamanan dan peringatan",
+    roles: ["owner"],
+    intro: "Situs memasang jebakan yang tidak pernah disentuh pengunjung biasa. Yang menyentuhnya diblokir dan muncul sebagai peringatan merah.",
+    items: [
+      { text: "**Pengaturan → Pemeriksaan keamanan**: ✓ hijau = aman, ✗ merah = perlu dibereskan (mis. `ADMIN_PASSWORD` belum dihapus dari hosting)." },
+      { text: "**Peringatan keamanan** muncul merah di menu **Aktivitas**: ada yang mencoba jalur pemindai, mengisi kolom tersembunyi, atau menebak username umpan seperti `admin`. IP-nya otomatis diblokir dari login dan pesanan." },
+      { text: "Wi-Fi toko atau jaringan operator ikut terblokir? Tekan **Cabut blokir** di kartu itu." },
+      { text: "**Periksa password staf** mencoba belasan tebakan umum (mis. \"bismillah\") pada tiap akun. Akun yang ketahuan: atur ulang di **Akun Staf**." },
+    ],
+  },
+  {
     id: "pengaturan",
     title: "Pengaturan, QRIS, dan cadangan",
     roles: ["owner"],

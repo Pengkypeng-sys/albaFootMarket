@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
 import type { Product } from "@/data/products";
 import { can } from "@/lib/roles";
 import { clientIp, currentUser, fail, guard, ok, readJson, sameOrigin } from "@/lib/server/auth";
 import { logActivity } from "@/lib/server/activity";
 import { ensureCustomer } from "@/lib/server/customers";
+import { ipHash, isBanned, reportThreat } from "@/lib/server/security";
+import { HONEYPOT_FIELD } from "@/lib/orders";
 import { getDb } from "@/lib/server/db";
 import { nextDailyId, wibDay } from "@/lib/server/ids";
 import { loadOrders } from "@/lib/server/orders";
@@ -38,14 +39,27 @@ export async function POST(req: Request) {
   const staff = await currentUser();
   const isStaff = Boolean(staff && can(staff.role, "orders"));
 
+  if (!isStaff && (await isBanned(req))) return fail(429, "Terlalu banyak pesanan. Coba lagi beberapa menit lagi atau pesan langsung lewat WhatsApp.");
+
   const body = await readJson(req);
   if (!body) return fail(400, "Data pesanan tidak valid.");
+  // Kolom umpan: tersembunyi dari pengunjung (tidak terlihat, tidak bisa difokus). Yang mengisinya adalah bot pengisi form.
+  // Dijawab seolah berhasil supaya bot tidak tahu ketahuan; tidak ada yang disimpan.
+  if (!isStaff && typeof body[HONEYPOT_FIELD] === "string" && body[HONEYPOT_FIELD].trim() !== "") {
+    await reportThreat(req, "form_umpan", "kolom tersembunyi pesanan terisi", 1);
+    return ok({ order: { id: "PSN-000000-000", status: "baru", items: [] } });
+  }
   const name = line(body.name, 80);
   const phone = line(body.phone, 30);
   const address = line(body.address, 300);
   const note = text(body.note, 300);
   const mode = body.mode === "ambil" ? "ambil" : body.mode === "antar" ? "antar" : "";
   const ref = text(body.ref, 12).toUpperCase();
+  // Browser selalu mengirim kode pesanan; permintaan publik tanpa kode = skrip yang menembak API langsung.
+  if (!isStaff && !ref) {
+    await reportThreat(req, "pesanan_tanpa_kode", "POST /api/orders tanpa kode", 1);
+    return fail(400, "Kode pesanan tidak ada.");
+  }
   if (name.length < 2) return fail(400, "Nama minimal 2 huruf.");
   if (!mode) return fail(400, "Pilih antar atau ambil di toko.");
   if (mode === "antar" && address.length < 5) return fail(400, "Alamat antar belum diisi.");
@@ -67,7 +81,7 @@ export async function POST(req: Request) {
   }
 
   const ip = clientIp(req);
-  const ipHash = createHash("sha256").update(`alba:${ip}`).digest("hex").slice(0, 24);
+  const hashed = ipHash(ip);
 
   const db = await getDb();
   const tx = await db.transaction("write");
@@ -82,7 +96,7 @@ export async function POST(req: Request) {
     }
     if (!isStaff) {
       const since = new Date(Date.now() - WINDOW_MS).toISOString();
-      const mine = Number((await tx.execute({ sql: "SELECT COUNT(*) AS n FROM orders WHERE ip_hash = ? AND at > ?", args: [ipHash, since] })).rows[0].n);
+      const mine = Number((await tx.execute({ sql: "SELECT COUNT(*) AS n FROM orders WHERE ip_hash = ? AND at > ?", args: [hashed, since] })).rows[0].n);
       const all = Number((await tx.execute({ sql: "SELECT COUNT(*) AS n FROM orders WHERE source = 'web' AND at > ?", args: [since] })).rows[0].n);
       if (mine >= MAX_PER_IP || all >= MAX_WEB_TOTAL) {
         await tx.rollback();
@@ -111,7 +125,7 @@ export async function POST(req: Request) {
     await tx.execute({
       sql: `INSERT INTO orders (id, ref, at, name, phone, delivery, address, note, status, preorder, pickup_date, deposit, total_est, source, ip_hash, updated_at, updated_by)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'baru', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [id, ref || null, at, name, phone, mode, mode === "antar" ? address : "", note, preorder ? 1 : 0, pickupDate, deposit, totalEst, isStaff ? "staff" : "web", ipHash, at, isStaff ? staff!.name : ""],
+      args: [id, ref || null, at, name, phone, mode, mode === "antar" ? address : "", note, preorder ? 1 : 0, pickupDate, deposit, totalEst, isStaff ? "staff" : "web", hashed, at, isStaff ? staff!.name : ""],
     });
     for (const [idx, l] of lines.entries()) {
       await tx.execute({

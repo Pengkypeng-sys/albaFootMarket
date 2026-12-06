@@ -1,0 +1,388 @@
+// Tes keamanan: menyalakan aplikasi hasil build (`next start`) di atas database sementara, lalu menembaknya seperti
+// penyerang. Jalankan: `npm run build && npm run test:security`. Dipakai juga oleh CI (.github/workflows/ci.yml).
+// Tiap tes yang memicu perangkap memakai IP berbeda (header x-real-ip) supaya tidak saling memblokir.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+
+const PORT = Number(process.env.SEC_TEST_PORT || 20000 + Math.floor(Math.random() * 20000));
+const BASE = `http://127.0.0.1:${PORT}`;
+const OWNER = "pemilik";
+const OWNER_PASSWORD = "uji-keamanan-kuat-2026x";
+const DB_FILE = join(tmpdir(), `alba-sec-${randomBytes(4).toString("hex")}.db`);
+
+let server;
+let ownerCookie = "";
+let ipCounter = 10;
+const nextIp = () => `203.0.113.${ipCounter++}`;
+
+/** Permintaan ke aplikasi. `ip` menyamar sebagai alamat klien (dipercaya di luar Vercel hanya untuk tes ini). */
+async function call(path, { method = "GET", json, body, headers = {}, cookie, ip, origin } = {}) {
+  const h = { ...headers };
+  if (json !== undefined && method !== "GET") h["Content-Type"] = "application/json";
+  if (cookie) h.Cookie = cookie;
+  if (ip) h["x-real-ip"] = ip;
+  if (origin) h.Origin = origin;
+  const noBody = method === "GET" || method === "HEAD";
+  const res = await fetch(BASE + path, { method, headers: h, body: noBody ? undefined : json !== undefined ? JSON.stringify(json) : body, redirect: "manual" });
+  const text = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    /* bukan JSON */
+  }
+  return { status: res.status, headers: res.headers, text, data };
+}
+
+async function login(username, password, ip = nextIp()) {
+  const r = await call("/api/auth/login", { method: "POST", json: { username, password }, ip });
+  const cookie = (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("alba_session="));
+  return { ...r, cookie };
+}
+
+const orderBody = (extra = {}) => ({
+  ref: randomBytes(4).toString("hex").toUpperCase(),
+  name: "Pembeli Uji",
+  phone: "0812 0000 1111",
+  mode: "ambil",
+  items: [{ slug: "sambosa-ayam", qty: 1 }],
+  ...extra,
+});
+
+before(async () => {
+  assert.ok(existsSync(".next/BUILD_ID"), "Jalankan `npm run build` dulu.");
+  // Jangan menembak proses lain yang kebetulan memakai port ini.
+  const taken = await fetch(`${BASE}/api/catalog`).then(() => true, () => false);
+  assert.ok(!taken, `Port ${PORT} sudah dipakai; set SEC_TEST_PORT ke port kosong.`);
+  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], {
+    env: { ...process.env, TURSO_DATABASE_URL: `file:${DB_FILE}`, ADMIN_USERNAME: OWNER, ADMIN_PASSWORD: OWNER_PASSWORD, NODE_ENV: "production" },
+    stdio: "ignore",
+  });
+  for (let i = 0; i < 120; i++) {
+    try {
+      if ((await fetch(`${BASE}/api/catalog`)).status === 200) break;
+    } catch {
+      /* belum siap */
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    assert.ok(i < 119, "Server tidak siap dalam 60 detik.");
+  }
+  const r = await login(OWNER, OWNER_PASSWORD);
+  assert.equal(r.status, 200, "Login pemilik awal gagal");
+  ownerCookie = r.cookie;
+});
+
+after(() => {
+  server?.kill("SIGTERM");
+  for (const f of [DB_FILE, `${DB_FILE}-wal`, `${DB_FILE}-shm`]) rmSync(f, { force: true });
+});
+
+describe("header dan berkas publik", () => {
+  test("header keamanan lengkap", async () => {
+    const { headers } = await call("/", { ip: nextIp() });
+    assert.match(headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
+    assert.match(headers.get("content-security-policy") ?? "", /object-src 'none'/);
+    assert.equal(headers.get("x-frame-options"), "DENY");
+    assert.equal(headers.get("x-content-type-options"), "nosniff");
+    assert.match(headers.get("strict-transport-security") ?? "", /max-age=\d{7,}/);
+    assert.ok(headers.get("cross-origin-opener-policy"));
+    assert.ok(headers.get("cross-origin-resource-policy"));
+    assert.equal(headers.get("x-powered-by"), null);
+  });
+
+  test("CSP mengizinkan persis yang dibutuhkan dan tidak lebih", async () => {
+    const csp = (await call("/", { ip: nextIp() })).headers.get("content-security-policy") ?? "";
+    assert.match(csp, /img-src 'self' data: blob: https:\/\/images\.unsplash\.com(;|$)/);
+    assert.match(csp, /frame-src https:\/\/www\.google\.com\/maps(;|$)/);
+    assert.match(csp, /connect-src 'self'(;|$)/);
+    assert.match(csp, /form-action 'self'/);
+    assert.doesNotMatch(csp, /img-src[^;]*\shttps:(\s|;|$)/, "img-src tidak boleh membuka seluruh https:");
+    assert.doesNotMatch(csp, /frame-src[^;]*\*/, "frame-src tidak boleh memakai wildcard");
+  });
+
+  test("robots menutup dashboard dan API; security.txt tersedia", async () => {
+    const robots = (await call("/robots.txt", { ip: nextIp() })).text;
+    for (const p of ["/admin", "/login", "/api/"]) assert.match(robots, new RegExp(`Disallow: ${p}`));
+    const sec = await call("/.well-known/security.txt", { ip: nextIp() });
+    assert.equal(sec.status, 200);
+    assert.match(sec.text, /Contact:/);
+  });
+});
+
+describe("akses tanpa login", () => {
+  const protectedGets = ["activity", "costs", "customers", "orders", "qris", "sales", "stock-log", "users", "about", "security"];
+  for (const p of protectedGets) {
+    test(`GET /api/${p} ditolak`, async () => {
+      assert.equal((await call(`/api/${p}`, { ip: nextIp() })).status, 401);
+    });
+  }
+  test("penulisan tanpa login ditolak", async () => {
+    for (const [method, path] of [["POST", "/api/sales"], ["POST", "/api/users"], ["POST", "/api/customers"], ["PUT", "/api/about"], ["PUT", "/api/products/sambosa-ayam"], ["DELETE", "/api/products/sambosa-ayam"], ["PUT", "/api/stock/sambosa-ayam"], ["POST", "/api/photos"]]) {
+      const r = await call(path, { method, json: {}, ip: nextIp() });
+      assert.equal(r.status, 401, `${method} ${path} -> ${r.status}`);
+    }
+  });
+  test("katalog publik tidak membocorkan modal atau hash", async () => {
+    const { text } = await call("/api/catalog", { ip: nextIp() });
+    assert.doesNotMatch(text, /"cost"|pass_hash|token_hash/i);
+  });
+});
+
+describe("CSRF dan asal permintaan", () => {
+  test("Origin asing ditolak di endpoint tulis (publik dan staf)", async () => {
+    for (const [path, json, cookie] of [["/api/orders", orderBody(), undefined], ["/api/auth/login", { username: "a", password: "b" }, undefined], ["/api/customers", { name: "Zed Zed" }, ownerCookie]]) {
+      for (const origin of ["https://evil.example", "null"]) {
+        const r = await call(path, { method: "POST", json, cookie, origin, ip: nextIp() });
+        assert.equal(r.status, 403, `${path} dari ${origin} -> ${r.status}`);
+      }
+    }
+  });
+  test("tidak ada header CORS yang mengizinkan situs lain", async () => {
+    const r = await call("/api/catalog", { origin: "https://evil.example", ip: nextIp() });
+    assert.equal(r.headers.get("access-control-allow-origin"), null);
+  });
+});
+
+describe("perangkap", () => {
+  test("jalur pemindai dijawab 404 lalu IP-nya diblokir di login dan pesanan", async () => {
+    const ip = nextIp();
+    for (const path of ["/wp-login.php", "/.env", "/phpmyadmin/index.php"]) {
+      const r = await call(path, { ip });
+      assert.equal(r.status, 404, `${path} -> ${r.status}`);
+      assert.doesNotMatch(r.text, /DB_|PASSWORD|root:/i);
+    }
+    assert.equal((await login(OWNER, OWNER_PASSWORD, ip)).status, 429, "IP pemindai masih bisa login");
+    assert.equal((await call("/api/orders", { method: "POST", json: orderBody(), ip })).status, 429, "IP pemindai masih bisa memesan");
+    // IP lain tidak terpengaruh
+    assert.equal((await login(OWNER, OWNER_PASSWORD)).status, 200);
+  });
+
+  test("jebakan tidak bisa dipakai memblokir orang lain lewat browser (img/link lintas situs)", async () => {
+    const ip = nextIp();
+    for (const headers of [{ "sec-fetch-site": "cross-site", "sec-fetch-dest": "image" }, { "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" }, { "sec-fetch-site": "same-site", "sec-fetch-dest": "script" }, { referer: "https://evil.example/halaman" }, { "upgrade-insecure-requests": "1" }]) {
+      const r = await call("/wp-login.php", { ip, headers });
+      assert.equal(r.status, 404);
+    }
+    assert.equal((await login(OWNER, OWNER_PASSWORD, ip)).status, 200, "IP korban terblokir lewat permintaan browser");
+  });
+
+  test("jalur sungguhan tidak pernah memicu perangkap", async () => {
+    const ip = nextIp();
+    for (const path of ["/", "/produk", "/produk/sambosa-ayam", "/tentang", "/lokasi", "/keranjang", "/admin", "/login", "/robots.txt", "/sitemap.xml", "/.well-known/security.txt", "/api/catalog", "/api/photos/000000000000000000000000", "/produk/tidak-ada"]) {
+      assert.ok([200, 307, 308, 404].includes((await call(path, { ip })).status), path);
+    }
+    assert.equal((await login(OWNER, OWNER_PASSWORD, ip)).status, 200, "pengunjung biasa terblokir");
+  });
+
+  test("kolom tersembunyi di form pesanan: dijawab seolah berhasil, tidak disimpan, tiga kali = IP diblokir", async () => {
+    const ip = nextIp();
+    for (let i = 0; i < 3; i++) {
+      const r = await call("/api/orders", { method: "POST", json: orderBody({ pesan_ekstra_1: "http://spam.example" }), ip });
+      assert.equal(r.status, 200);
+      assert.equal(r.data.order.id, "PSN-000000-000");
+    }
+    const list = await call("/api/orders", { cookie: ownerCookie, ip: nextIp() });
+    assert.ok(!list.data.orders.some((o) => o.id === "PSN-000000-000"), "pesanan umpan tersimpan");
+    assert.equal((await call("/api/orders", { method: "POST", json: orderBody(), ip })).status, 429);
+  });
+
+  test("satu sentuhan ringan (kolom umpan terisi sekali, mis. autofill) tidak memblokir pelanggan", async () => {
+    const ip = nextIp();
+    await call("/api/orders", { method: "POST", json: orderBody({ pesan_ekstra_1: "autofill" }), ip });
+    assert.equal((await call("/api/orders", { method: "POST", json: orderBody(), ip })).status, 200);
+  });
+
+  test("username umpan: tiga kali dicoba, IP diblokir; pemilik asli dari IP lain tidak terganggu", async () => {
+    const ip = nextIp();
+    for (const u of ["admin", "root", "administrator"]) {
+      assert.equal((await login(u, "tebakan-password-1", ip)).status, 401);
+      await new Promise((r) => setTimeout(r, 400)); // pencatatan umpan berjalan sesudah respons (after())
+    }
+    assert.equal((await login(OWNER, OWNER_PASSWORD, ip)).status, 429);
+    assert.equal((await login(OWNER, OWNER_PASSWORD)).status, 200);
+  });
+
+  test("pesanan publik tanpa kode dari browser ditolak", async () => {
+    const ip = nextIp();
+    const { ref, ...noRef } = orderBody();
+    assert.equal((await call("/api/orders", { method: "POST", json: noRef, ip })).status, 400);
+  });
+
+  test("IPv6 dihitung per /64: memutar alamat dalam satu awalan tidak lolos dari blokir", async () => {
+    const a = "2001:db8:1234:5678:aaaa:bbbb:cccc:0001";
+    const b = "2001:db8:1234:5678:1111:2222:3333:9999";
+    await call("/.env", { ip: a });
+    assert.equal((await login(OWNER, OWNER_PASSWORD, b)).status, 429, "alamat lain di /64 yang sama tidak ikut terblokir");
+    assert.equal((await login(OWNER, OWNER_PASSWORD, "2001:db8:1234:9999::1")).status, 200, "awalan /64 lain ikut terblokir");
+  });
+
+  test("pemilik bisa melihat dan mencabut semua blokir; staf tidak bisa", async () => {
+    const before = await call("/api/security", { cookie: ownerCookie, ip: nextIp() });
+    assert.ok(before.data.activeBans >= 1);
+    const del = await call("/api/security", { method: "DELETE", cookie: ownerCookie, ip: nextIp() });
+    assert.equal(del.status, 200);
+    assert.ok(del.data.removed >= 1);
+    assert.equal((await call("/api/security", { cookie: ownerCookie, ip: nextIp() })).data.activeBans, 0);
+  });
+
+  test("peringatan keamanan tercatat di Aktivitas pemilik", async () => {
+    const r = await call("/api/activity?limit=100", { cookie: ownerCookie, ip: nextIp() });
+    const sec = r.data.entries.filter((e) => e.action === "security");
+    assert.ok(sec.length >= 3, `hanya ${sec.length} peringatan`);
+    assert.ok(sec.some((e) => /jebakan_jalur/.test(e.detail)) && sec.some((e) => /form_umpan/.test(e.detail)));
+    assert.ok(sec.every((e) => !/[\r\n]/.test(e.detail)), "catatan memuat baris baru dari penyerang");
+  });
+});
+
+describe("login dan password", () => {
+  test("kunci percobaan: 8 pertama diperiksa, sisanya 429, dan pemilik asli tidak ikut terkunci", async () => {
+    const ip = nextIp();
+    const codes = [];
+    for (let i = 0; i < 11; i++) codes.push((await login(OWNER, `salah-${i}-salah-salah`, ip)).status);
+    assert.deepEqual(codes, [401, 401, 401, 401, 401, 401, 401, 401, 429, 429, 429]);
+    assert.equal((await login(OWNER, OWNER_PASSWORD)).status, 200, "pemilik asli terkunci oleh IP lain");
+  });
+
+  test("pesan error sama untuk username ada dan tidak ada", async () => {
+    const a = await login(OWNER, "salah-salah-salah");
+    const b = await login("tidak-ada-akun", "salah-salah-salah");
+    assert.equal(a.status, 401);
+    assert.equal(b.status, 401);
+    assert.equal(a.data.error, b.data.error);
+  });
+
+  test("cookie sesi HttpOnly, SameSite, Secure", async () => {
+    const r = await login(OWNER, OWNER_PASSWORD);
+    const raw = (r.headers.getSetCookie?.() ?? []).find((c) => c.startsWith("alba_session=")) ?? "";
+    assert.match(raw, /HttpOnly/i);
+    assert.match(raw, /SameSite=lax/i);
+    assert.match(raw, /Secure/i);
+  });
+
+  test("password lemah ditolak saat buat akun, atur ulang, dan ganti sendiri", async () => {
+    const weak = ["bismillah", "bismillah123", "Alhamdulillah2026", "1234567890", "aaaaaaaaaaaa", "AlbaFoodMarket!!", "ujiweak-7788", "P@ssw0rd!!!", "b1smillah123", "123bismillah", "bismillahbismillah"];
+    for (const password of weak) {
+      const r = await call("/api/users", { method: "POST", json: { name: "Uji Weak", username: "ujiweak", role: "kasir", password }, cookie: ownerCookie, ip: nextIp() });
+      assert.equal(r.status, 400, `"${password}" diterima`);
+    }
+    const ok = await call("/api/users", { method: "POST", json: { name: "Kasir Uji", username: "kasiruji", role: "kasir", password: "kopi-susu-tebu-77" }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(ok.status, 200);
+    const reset = await call(`/api/users/${ok.data.id}`, { method: "PATCH", json: { password: "bismillah!!" }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(reset.status, 400);
+    const own = await call("/api/auth/password", { method: "POST", json: { current: OWNER_PASSWORD, next: "pemilik12345" }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(own.status, 400);
+  });
+
+  test("pindai password lemah menemukan akun berpassword umum (dibuat langsung di database)", async () => {
+    const { createClient } = await import("@libsql/client");
+    const { scryptSync, randomBytes: rb } = await import("node:crypto");
+    const salt = rb(16);
+    const hash = `${salt.toString("hex")}:${scryptSync("bismillah", salt, 32).toString("hex")}`;
+    const db = createClient({ url: `file:${DB_FILE}` });
+    await db.execute({ sql: "INSERT INTO users (username, name, role, pass_hash, created_at) VALUES ('putriuji', 'Putri Uji', 'produk', ?, ?)", args: [hash, new Date().toISOString()] });
+    const r = await call("/api/security", { method: "POST", cookie: ownerCookie, ip: nextIp() });
+    assert.equal(r.status, 200);
+    assert.ok(r.data.weak.some((w) => w.username === "putriuji"), "akun berpassword 'bismillah' tidak terdeteksi");
+    assert.ok(!r.data.weak.some((w) => w.username === OWNER), "pemilik dengan password kuat salah ditandai");
+    assert.doesNotMatch(r.text, /bismillah|pass_hash/i, "hasil pindai membocorkan password atau hash");
+  });
+});
+
+describe("hak akses per peran", () => {
+  let kasir = "";
+  before(async () => {
+    const r = await login("kasiruji", "kopi-susu-tebu-77");
+    assert.equal(r.status, 200);
+    kasir = r.cookie;
+  });
+
+  test("kasir ditolak di semua yang bukan haknya", async () => {
+    const forbid = [["GET", "/api/users"], ["GET", "/api/costs"], ["GET", "/api/activity"], ["GET", "/api/security"], ["POST", "/api/security"], ["DELETE", "/api/security"], ["PUT", "/api/about"], ["PUT", "/api/stock/sambosa-ayam"], ["PUT", "/api/products/sambosa-ayam"], ["DELETE", "/api/customers/1"]];
+    for (const [method, path] of forbid) {
+      const r = await call(path, { method, json: {}, cookie: kasir, ip: nextIp() });
+      assert.equal(r.status, 403, `${method} ${path} -> ${r.status}`);
+    }
+  });
+
+  test("kasir tidak bisa memakai harga grosir, potongan, atau piutang lewat API", async () => {
+    const item = { slug: "kulit-sambosa-large", qty: 20 };
+    const cases = [{ wholesale: true }, { discount: 5000 }, { paid: 1 }];
+    for (const extra of cases) {
+      const r = await call("/api/sales", { method: "POST", json: { pay: "Tunai", items: [item], ...extra }, cookie: kasir, ip: nextIp() });
+      assert.equal(r.status, 403, `${JSON.stringify(extra)} -> ${r.status}`);
+    }
+  });
+});
+
+describe("masukan jahat", () => {
+  test("slug berbahaya dan harga dari klien tidak dipercaya", async () => {
+    for (const slug of ["__proto__", "constructor", "x' OR 1=1--"]) {
+      const r = await call("/api/sales", { method: "POST", json: { pay: "Tunai", items: [{ slug, qty: 1 }] }, cookie: ownerCookie, ip: nextIp() });
+      assert.equal(r.status, 400, `${slug} -> ${r.status}`);
+    }
+    const sale = await call("/api/sales", { method: "POST", json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1, price: 1 }] }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(sale.status, 200);
+    assert.ok(sale.data.sale.items[0].price > 1000, "harga dari klien dipakai");
+  });
+
+  test("jumlah dan potongan tidak masuk akal ditolak", async () => {
+    for (const body of [{ qty: -1 }, { qty: 0.5 }, { qty: 99999 }]) {
+      const r = await call("/api/sales", { method: "POST", json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", ...body }] }, cookie: ownerCookie, ip: nextIp() });
+      assert.equal(r.status, 400);
+    }
+    for (const discount of [-5, 1.5, 999_999_999]) {
+      const r = await call("/api/sales", { method: "POST", json: { pay: "Tunai", discount, items: [{ slug: "sambosa-ayam", qty: 1 }] }, cookie: ownerCookie, ip: nextIp() });
+      assert.equal(r.status, 400, `potongan ${discount}`);
+    }
+  });
+
+  test("pesanan publik: baris baru diratakan, kolom staf diabaikan", async () => {
+    const r = await call("/api/orders", { method: "POST", json: orderBody({ name: "Budi\nPesanan palsu: Rp 0", address: "Jl A\nBaris 2", mode: "antar", deposit: 999999, pickupDate: "2026-12-01" }), ip: nextIp() });
+    assert.equal(r.status, 200);
+    assert.doesNotMatch(r.data.order.name, /\n/);
+    assert.doesNotMatch(r.data.order.address, /\n/);
+    assert.equal(r.data.order.deposit, 0, "pembeli bisa mengisi DP");
+  });
+
+  test("body terlalu besar atau bukan JSON ditolak tanpa stack trace", async () => {
+    const big = await call("/api/customers", { method: "POST", json: { name: "x".repeat(300_000) }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(big.status, 400);
+    const bad = await call("/api/customers", { method: "POST", body: "{bukan json", headers: { "Content-Type": "application/json" }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(bad.status, 400);
+    assert.doesNotMatch(bad.text, /at .*\.(js|ts):\d+|node_modules/);
+  });
+
+  test("foto: isi harus gambar asli; sumber gambar luar ditolak; slug cadangan ditolak", async () => {
+    const fake = await call("/api/photos", { method: "POST", body: "<html><script>alert(1)</script></html>", headers: { "Content-Type": "image/png" }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(fake.status, 415);
+    const jpegAsPng = await call("/api/photos", { method: "POST", body: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]), headers: { "Content-Type": "image/png" }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(jpegAsPng.status, 415, "isi JPEG yang mengaku PNG diterima");
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+    const real = await call("/api/photos", { method: "POST", body: png, headers: { "Content-Type": "image/png" }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(real.status, 200);
+    const served = await fetch(BASE + real.data.url, { headers: { "x-real-ip": nextIp() } });
+    assert.equal(served.headers.get("content-type"), "image/png");
+    assert.equal(served.headers.get("x-content-type-options"), "nosniff");
+
+    const product = (image) => ({ product: { name: "Uji", category: "sambosa", image, summary: "", price: 1000 }, isNew: true });
+    assert.equal((await call("/api/products/uji-gambar-luar", { method: "PUT", json: product("https://evil.example/pixel.gif"), cookie: ownerCookie, ip: nextIp() })).status, 400);
+    assert.equal((await call("/api/products/constructor", { method: "PUT", json: product("/products/sambosa-ayam.jpg"), cookie: ownerCookie, ip: nextIp() })).status, 400);
+    for (const bad of ["/products/%2e%2e/api/users", "/products/../api/users", "/api/photos/zzz", "//evil.example/x.png", "https://images.unsplash.com@evil.example/x.png"]) {
+      assert.equal((await call("/api/products/uji-sumber-buruk", { method: "PUT", json: product(bad), cookie: ownerCookie, ip: nextIp() })).status, 400, bad);
+    }
+  });
+
+  test("halaman Tentang meng-escape HTML dari pemilik", async () => {
+    const put = await call("/api/about", { method: "PUT", json: { title: "<script>alert(1)</script> Toko", intro: "<img src=x onerror=alert(1)>", story: "p", values: [] }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(put.status, 200);
+    const page = (await call("/tentang", { ip: nextIp() })).text;
+    assert.doesNotMatch(page, /<script>alert\(1\)<\/script>/);
+    assert.doesNotMatch(page, /<img src=x onerror/);
+    await call("/api/about", { method: "PUT", json: { reset: true }, cookie: ownerCookie, ip: nextIp() });
+  });
+});
