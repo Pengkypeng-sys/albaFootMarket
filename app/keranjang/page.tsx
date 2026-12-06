@@ -45,10 +45,16 @@ export default function CartPage() {
     setRef(newOrderRef());
   };
 
-  /** Kirim struk PNG: lembar bagikan di HP (pilih WhatsApp), di komputer gambar disalin lalu chat WhatsApp dibuka. */
+  /** Kirim struk PNG langsung ke WhatsApp toko: gambar disalin (atau diunduh), chat toko terbuka dengan teks, lalu pembeli menempel gambarnya. */
   const send = async () => {
     setHint("");
     setSending(true);
+    // Tab dibuka lebih dulu (langsung dari klik) supaya tidak diblokir browser; diarahkan ke chat toko setelah gambar siap.
+    const tab = window.open("about:blank", "_blank");
+    const openChat = (url: string) => {
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+    };
     try {
       let file: File;
       try {
@@ -56,31 +62,23 @@ export default function CartPage() {
       } catch {
         // Gambar gagal dibuat (mis. browser lama): kirim teks seperti sebelumnya.
         record();
-        window.location.href = waLink(message);
+        openChat(waLink(message));
         return;
       }
       const caption = orderCaption(items, form, total, ref);
-      if (navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], text: caption });
-          record();
-          return;
-        } catch (e) {
-          if ((e as Error).name === "AbortError") return; // pembeli membatalkan
-        }
-      }
       try {
         await navigator.clipboard.write([new ClipboardItem({ "image/png": file })]);
-        setHint("Gambar pesanan sudah disalin. Di chat WhatsApp yang terbuka, tempel (Ctrl+V) lalu kirim.");
+        setHint("Gambar pesanan sudah disalin. Di chat WhatsApp toko yang terbuka, tempel gambarnya (tekan lama atau Ctrl+V) lalu kirim.");
       } catch {
         const a = document.createElement("a");
         a.href = URL.createObjectURL(file);
         a.download = file.name;
         a.click();
-        setHint("Gambar pesanan tersimpan. Di chat WhatsApp yang terbuka, lampirkan gambar itu lalu kirim.");
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        setHint("Gambar pesanan tersimpan. Di chat WhatsApp toko yang terbuka, lampirkan gambar itu lalu kirim.");
       }
       record();
-      window.open(waLink(caption), "_blank", "noopener,noreferrer");
+      openChat(waLink(caption));
     } finally {
       setSending(false);
     }
