@@ -1,5 +1,6 @@
 "use client";
 
+import AdminLoading from "@/app/admin/loading";
 import "./admin.css";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -100,7 +101,7 @@ export function Admin() {
   }, [canOrders, ordersApi.newCount]);
 
   const user = auth.user;
-  if (!auth.ready || !ready) return <p className="fine">Memuat…</p>;
+  if (!auth.ready || !ready) return <AdminLoading />;
   if (!user || !role) return <AdminLogin onSuccess={auth.reload} />;
 
   // Halaman awal sesuai pekerjaan: pemilik ke Ringkasan, kasir/sales ke Kasir, admin produk ke Produk & Foto, produksi ke Stok.
