@@ -66,7 +66,7 @@ export function QrisCard() {
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) void save(() => uploadProductPhoto(file, 1400));
+            if (file) void save(() => uploadProductPhoto(file, 1400, 480 * 1024));
           }}
         />
       </div>
