@@ -90,7 +90,7 @@ export function OrderReview({
 
         <div className="rv-actions">
           <button className="btn btn-red btn-block" type="submit" disabled={!checked}>
-            Kirim via WhatsApp
+            Buat pesanan & lihat kuitansi
           </button>
           <button className="btn btn-block" type="button" onClick={onClose}>
             Kembali, ubah dulu

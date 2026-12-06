@@ -215,7 +215,7 @@ export function orderCaption(items: CartItem[], form: OrderForm, total: CartApi[
     "",
     `🧾 No. pesanan: *${ref}*`,
     ...items.map(line),
-    `💰 Total: *${formatRp(total.sum)}*${total.unpriced ? ` (+ ${total.unpriced} item harga dikonfirmasi)` : ""}`,
+    `💰 Total: ${total.sum === 0 && total.unpriced ? "*Menunggu konfirmasi admin*" : `*${formatRp(total.sum)}*${total.unpriced ? ` (+ ${total.unpriced} item harga dikonfirmasi)` : ""}`}`,
     `📍 ${form.mode === "ambil" ? "Ambil di toko" : `Diantar${form.address ? `: ${form.address}` : ""}`}`,
     ...(form.note ? [`📝 Catatan: ${form.note}`] : []),
     "",

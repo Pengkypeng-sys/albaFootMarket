@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatRp } from "@/data/products";
-import { contact, waLink } from "@/lib/brand";
+import { banks, bankText, contact, waLink } from "@/lib/brand";
 import { orderSlipImage, type OrderSlipSnapshot } from "@/lib/orderImage";
 import type { OrderStatus } from "@/lib/orders";
 
@@ -22,7 +22,7 @@ export type LiveSaleState = {
 
 export type LiveSlipState = LiveOrderState | LiveSaleState;
 
-const POLL_MS = 5000;
+const POLL_MS = 4000;
 
 const stageDetail: Record<OrderStatus, string> = {
   baru: "Pesanan sudah masuk ke Alba Food Market. Halaman ini akan otomatis berubah menjadi Terkonfirmasi setelah admin mengonfirmasi pesanan.",
@@ -32,6 +32,28 @@ const stageDetail: Record<OrderStatus, string> = {
   selesai: "Pesanan sudah selesai. Terima kasih telah berbelanja di Alba Food Market!",
   batal: "Pesanan ini telah dibatalkan. Hubungi WhatsApp toko bila ada pertanyaan.",
 };
+
+function buildOrderWaText(order: OrderSlipSnapshot, status: OrderStatus, slipUrl: string): string {
+  const rows = order.items.map(
+    (it) => `• ${it.qty}× ${it.name}${it.price !== undefined ? ` — ${formatRp(it.price * it.qty)}` : ""}`,
+  );
+  return [
+    `Halo *${contact.name}* 👋`,
+    "",
+    `Saya *${order.name || "pembeli"}* ingin mengonfirmasi pesanan.${status !== "baru" ? "" : " Struk PNG terlampir."}`,
+    `🖼️ Halaman kuitansi:\n${slipUrl}`,
+    "",
+    `🧾 No. pesanan: *${order.ref}*`,
+    ...rows,
+    `💰 Total: ${order.totalEst === 0 && order.unpriced ? "*Menunggu konfirmasi admin*" : `*${formatRp(order.totalEst)}*${order.unpriced ? ` (+ ${order.unpriced} item harga dikonfirmasi)` : ""}`}`,
+    `📍 ${order.delivery === "ambil" ? "Ambil di toko" : `Diantar${order.address ? `: ${order.address}` : ""}`}`,
+    ...(order.note ? [`📝 Catatan: ${order.note}`] : []),
+    "",
+    bankText(),
+    "",
+    "Mohon dikonfirmasi stok dan ongkirnya ya. Terima kasih 🙏",
+  ].join("\n");
+}
 
 export function SlipView({
   id,
@@ -51,7 +73,33 @@ export function SlipView({
   orderData?: OrderSlipSnapshot;
 }) {
   const [live, setLive] = useState<LiveSlipState>(initial);
+  const [dynamicBlob, setDynamicBlob] = useState<Blob | null>(null);
   const [dynamicUrl, setDynamicUrl] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [hint, setHint] = useState("");
+  const [copiedBank, setCopiedBank] = useState<string | null>(null);
+  const [pageUrl, setPageUrl] = useState("");
+
+  const copyRek = async (num: string) => {
+    try {
+      await navigator.clipboard.writeText(num);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = num;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setCopiedBank(num);
+    setTimeout(() => setCopiedBank((cur) => (cur === num ? null : cur)), 2000);
+  };
+
+  useEffect(() => {
+    setPageUrl(`${window.location.origin}/struk/${id}`);
+  }, [id]);
 
   const serverImg = `/api/slips/${id}`;
   const isTerminal =
@@ -59,7 +107,7 @@ export function SlipView({
       ? live.status === "selesai" || live.status === "batal"
       : live.status === "lunas" || live.status === "batal";
 
-  // Cek status terbaru setiap 5 detik (dan langsung saat tab kembali aktif) selama belum selesai/batal.
+  // Cek status terbaru setiap 4 detik (dan langsung saat tab kembali aktif) selama belum selesai/batal.
   useEffect(() => {
     if (isTerminal) return;
     let stop = false;
@@ -103,6 +151,7 @@ export function SlipView({
   // Bila status pesanan berubah dari "baru" (jadi Terkonfirmasi atau Dibatalkan), gambar struk PNG ikut diperbarui.
   useEffect(() => {
     if (live.kind !== "order" || !orderData || live.status === "baru") {
+      setDynamicBlob(null);
       setDynamicUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return null;
@@ -115,6 +164,7 @@ export function SlipView({
       .then((blob) => {
         if (cancelled) return;
         created = URL.createObjectURL(blob);
+        setDynamicBlob(blob);
         setDynamicUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
           return created;
@@ -129,6 +179,46 @@ export function SlipView({
 
   const imgSrc = dynamicUrl ?? serverImg;
   const downloadHref = dynamicUrl ?? `${serverImg}?download=1`;
+  const waText =
+    live.kind === "order" && orderData
+      ? buildOrderWaText(orderData, live.status, pageUrl || `https://albafootmarket.vercel.app/struk/${id}`)
+      : `Halo ${contact.name}, saya ingin menanyakan ${title}.\n${pageUrl || `https://albafootmarket.vercel.app/struk/${id}`}`;
+
+  /** Kirim gambar PNG asli + teks ke WhatsApp; halaman kuitansi ini tetap terbuka di browser. */
+  const shareToWa = async () => {
+    setHint("");
+    setSharing(true);
+    try {
+      const blob = dynamicBlob ?? (await fetch(serverImg).then((r) => (r.ok ? r.blob() : null)).catch(() => null));
+      if (blob) {
+        const file = new File([blob], filename, { type: "image/png" });
+        if (navigator.canShare?.({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], text: waText });
+            setHint(`Pilih WhatsApp lalu chat ${contact.name} (${contact.phone}). Setelah terkirim, kembali ke halaman ini untuk memantau konfirmasi.`);
+            return;
+          } catch (e) {
+            if ((e as Error).name === "AbortError") return;
+          }
+        }
+        // Komputer / browser tanpa lembar bagikan file: salin PNG (atau unduh) lalu buka chat WA toko di tab baru.
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": file })]);
+          setHint("Gambar struk PNG sudah disalin. Di tab WhatsApp yang terbuka, tempel (Ctrl+V) lalu kirim.");
+        } catch {
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(file);
+          a.download = file.name;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+          setHint("Gambar struk PNG diunduh. Lampirkan di chat WhatsApp yang terbuka lalu kirim.");
+        }
+      }
+      window.open(waLink(waText), "_blank", "noopener,noreferrer");
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const banner =
     live.kind === "order"
@@ -162,20 +252,73 @@ export function SlipView({
         {extras.length > 0 ? <small>{extras.join(" · ")}</small> : null}
       </div>
 
+      <div className="slip-actions">
+        {live.kind === "order" ? (
+          <>
+            <button className="btn btn-red" type="button" disabled={sharing} onClick={shareToWa}>
+              {sharing ? "Menyiapkan PNG…" : "Kirim PNG + teks ke WhatsApp"}
+            </button>
+            <a className="btn" href={waLink(waText)} target="_blank" rel="noreferrer">
+              Chat langsung WA Alba
+            </a>
+            <a className="btn" href={downloadHref} download={filename}>
+              Unduh PNG
+            </a>
+          </>
+        ) : (
+          <>
+            <a className="btn btn-red" href={downloadHref} download={filename}>
+              Unduh PNG
+            </a>
+            <a className="btn" href={waLink(waText)} target="_blank" rel="noreferrer">
+              Hubungi WhatsApp
+            </a>
+            <Link className="btn" href="/produk">
+              Lihat produk
+            </Link>
+          </>
+        )}
+      </div>
+      {hint ? (
+        <p className="fine slip-hint" role="status">
+          {hint}
+        </p>
+      ) : null}
+
+      {(live.kind === "order" && live.status !== "selesai" && live.status !== "batal") ||
+      (live.kind === "sale" && live.status === "piutang") ? (
+        <section className="slip-banks" aria-label="Rekening transfer">
+          <p className="slip-banks-title">Pembayaran via transfer</p>
+          <ul>
+            {banks.map((b) => (
+              <li key={b.number}>
+                <div>
+                  <b>{b.bank}</b>
+                  <strong>{b.number}</strong>
+                  <small>a.n. {b.holder}</small>
+                </div>
+                <button
+                  type="button"
+                  className="btn slip-copy"
+                  data-copied={copiedBank === b.number}
+                  onClick={() => void copyRek(b.number)}
+                >
+                  {copiedBank === b.number ? "✓ Disalin" : "Salin"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <div className="slip-card">
         {/* eslint-disable-next-line @next/next/no-img-element -- PNG struk dinamis */}
         <img src={imgSrc} alt={title} width={width} height={height} />
       </div>
 
       <div className="slip-actions">
-        <a className="btn btn-red" href={downloadHref} download={filename}>
-          Unduh PNG
-        </a>
-        <a className="btn" href={waLink(`Halo ${contact.name}, saya ingin menanyakan ${title}.`)} target="_blank" rel="noreferrer">
-          Hubungi WhatsApp
-        </a>
         <Link className="btn" href="/produk">
-          Lihat produk
+          Belanja lagi
         </Link>
       </div>
     </section>

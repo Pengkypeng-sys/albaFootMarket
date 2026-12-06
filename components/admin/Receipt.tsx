@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatRp } from "@/data/products";
 import { bankText, contact } from "@/lib/brand";
 import { waNumber } from "./OrdersManager";
@@ -87,11 +87,37 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
   const change = changeOf(sale);
   const cancelled = sale.status === "batal";
   const delivery = sale.delivery === "antar" ? `Diantar${sale.address ? `: ${sale.address}` : ""}` : sale.delivery === "ambil" ? "Ambil di toko" : "";
-  const [busy, setBusy] = useState<"png" | "wa" | null>(null);
+  const [busy, setBusy] = useState<"png" | "wa" | "share" | null>(null);
   const [hint, setHint] = useState("");
+  const [canShare, setCanShare] = useState(false);
   const fileName = `kuitansi-${[fileSlug(sale.buyer ?? ""), sale.id.replace(/[^\w-]+/g, "-")].filter(Boolean).join("-")}.png`;
 
+  useEffect(() => {
+    try {
+      setCanShare(Boolean(navigator.canShare?.({ files: [new File([""], "a.png", { type: "image/png" })] })));
+    } catch {
+      setCanShare(false);
+    }
+  }, []);
+
   const makeFile = async () => new File([await saleImage(sale)], fileName, { type: "image/png" });
+
+  /** Di HP: kirim foto PNG asli + teks sekaligus lewat lembar bagikan WhatsApp. */
+  const sharePng = async () => {
+    setHint("");
+    setBusy("share");
+    try {
+      const file = await makeFile();
+      const slipUrl = await uploadSlip("sale", sale.id, file);
+      const caption = receiptCaption(sale, slipUrl);
+      await navigator.share({ files: [file], text: caption });
+      if (sale.phone) setHint(`Di WhatsApp, pilih chat ${sale.buyer || sale.phone} (${sale.phone}).`);
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") setHint("Gagal membagikan gambar. Coba Kirim WhatsApp atau Unduh PNG.");
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const download = async () => {
     setHint("");
@@ -251,8 +277,13 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
             {busy === "png" ? "Menyiapkan gambar…" : "Unduh PNG"}
           </button>
           <button className="btn" type="button" onClick={send} disabled={busy !== null}>
-            {busy === "wa" ? "Menyiapkan gambar…" : "Kirim WhatsApp"}
+            {busy === "wa" ? "Menyiapkan…" : "Kirim WhatsApp"}
           </button>
+          {canShare ? (
+            <button className="btn" type="button" onClick={sharePng} disabled={busy !== null}>
+              {busy === "share" ? "Menyiapkan…" : "Bagikan PNG"}
+            </button>
+          ) : null}
           <button className="btn" type="button" onClick={onClose}>
             Tutup
           </button>

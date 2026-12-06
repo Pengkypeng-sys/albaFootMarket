@@ -27,13 +27,12 @@ export default function CartPage() {
   const message = useMemo(() => orderMessage(items, form, total, ref || undefined), [items, form, total, ref]);
   const valid = form.name.trim().length >= 2 && (form.mode === "ambil" || form.address.trim().length >= 5);
 
-  /** Catat pesanan di dashboard toko (daftar Pesanan). Mengembalikan true bila berhasil tersimpan di server. */
-  const record = async (currentRef: string): Promise<boolean> => {
+  /** Catat pesanan di dashboard toko (daftar Pesanan). Mengembalikan `{ ok, error }`. */
+  const record = async (currentRef: string): Promise<{ ok: boolean; error?: string }> => {
     try {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        keepalive: true,
         body: JSON.stringify({
           ref: currentRef,
           [HONEYPOT_FIELD]: trap,
@@ -45,59 +44,59 @@ export default function CartPage() {
           items: items.map((i) => ({ slug: i.slug, qty: i.qty })),
         }),
       });
-      return res.ok;
+      if (res.ok) return { ok: true };
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      return { ok: false, error: data?.error || "Gagal menyimpan pesanan." };
     } catch {
-      return false;
+      return { ok: false, error: "Koneksi terganggu. Coba lagi." };
     } finally {
       setRef(newOrderRef());
     }
   };
 
-  /** Simpan struk PNG di server, lalu langsung buka chat WhatsApp toko berisi teks + tautan pratinjau PNG (cukup tekan Kirim). */
+  /** Simpan pesanan + struk PNG ke server, lalu tampilkan halaman kuitansi pembelian (`/struk/[id]`) yang menunggu konfirmasi. */
   const send = async () => {
     setHint("");
     setSending(true);
     const currentRef = ref || newOrderRef();
-    // Tab dibuka lebih dulu (langsung dari klik) supaya tidak diblokir browser; diarahkan ke chat toko setelah tautan struk siap.
-    const tab = window.open("about:blank", "_blank");
-    const openChat = (url: string) => {
-      if (tab && !tab.closed) tab.location.href = url;
-      else window.location.href = url;
-    };
     try {
       const [recorded, blob] = await Promise.all([
         record(currentRef),
         orderImage(items, form, total, currentRef).catch(() => null),
       ]);
-      if (!blob) {
-        // Gambar gagal dibuat (mis. browser lama): kirim teks seperti sebelumnya.
-        openChat(waLink(message));
+      if (!recorded.ok) {
+        setHint(recorded.error || "Pesanan gagal disimpan. Coba lagi.");
         return;
       }
-      const slipUrl = recorded ? await uploadSlip("order", currentRef, blob) : null;
+      const slipUrl = blob ? await uploadSlip("order", currentRef, blob) : null;
       if (slipUrl) {
-        setHint("Chat WhatsApp toko dibuka dengan struk PNG dan teks pesanan. Tunggu pratinjau gambar muncul lalu tekan Kirim.");
-        openChat(waLink(orderCaption(items, form, total, currentRef, slipUrl)));
-        if (tab && !tab.closed) {
-          clear();
-          router.push(new URL(slipUrl).pathname);
-        }
+        clear();
+        router.push(new URL(slipUrl).pathname);
         return;
       }
-      // Cadangan bila unggah gambar gagal (mis. offline): salin/unduh gambar seperti sebelumnya agar tetap bisa pesan.
-      const file = new File([blob], `pesanan-${[fileSlug(form.name), currentRef].filter(Boolean).join("-")}.png`, { type: "image/png" });
-      try {
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": file })]);
-        setHint("Gambar pesanan disalin. Di chat WhatsApp toko yang terbuka, tempel (Ctrl+V) lalu kirim.");
-      } catch {
+      // Cadangan bila unggah gambar ke server gagal: tetap bantu kirim lewat WhatsApp.
+      if (blob) {
+        const file = new File([blob], `pesanan-${[fileSlug(form.name), currentRef].filter(Boolean).join("-")}.png`, { type: "image/png" });
+        const caption = orderCaption(items, form, total, currentRef);
+        if (navigator.canShare?.({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], text: caption });
+            clear();
+            return;
+          } catch (e) {
+            if ((e as Error).name === "AbortError") return;
+          }
+        }
         const a = document.createElement("a");
         a.href = URL.createObjectURL(file);
         a.download = file.name;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-        setHint("Gambar pesanan tersimpan. Di chat WhatsApp toko yang terbuka, lampirkan gambar itu lalu kirim.");
+        window.open(waLink(caption), "_blank", "noopener,noreferrer");
+        setHint("Gambar pesanan tersimpan. Lampirkan di chat WhatsApp toko yang terbuka.");
+        return;
       }
-      openChat(waLink(orderCaption(items, form, total, currentRef)));
+      window.open(waLink(message), "_blank", "noopener,noreferrer");
     } finally {
       setSending(false);
     }
@@ -159,13 +158,13 @@ export default function CartPage() {
               <textarea value={form.note} onChange={(e) => set({ note: e.target.value })} />
             </label>
             <button type="button" className="btn btn-red btn-block" disabled={!valid || sending} onClick={() => setReviewing(true)}>
-              {sending ? "Menyiapkan gambar…" : "Kirim pesanan via WhatsApp"}
+              {sending ? "Menyiapkan kuitansi…" : "Buat pesanan"}
             </button>
             <p className="fine">
               {hint ||
                 (valid
-                  ? "Pesanan dikirim sebagai gambar struk ke WhatsApp. Ongkir dikonfirmasi admin."
-                  : `Isi nama${form.mode === "antar" ? " dan alamat antar" : ""} dulu agar pesanan bisa dikirim.`)}
+                  ? "Setelah dibuat, kuitansi pembelian tampil di layar (menunggu konfirmasi) dan bisa dikirim sebagai PNG + teks ke WhatsApp."
+                  : `Isi nama${form.mode === "antar" ? " dan alamat antar" : ""} dulu agar pesanan bisa dibuat.`)}
             </p>
           </form>
           {reviewing ? (
