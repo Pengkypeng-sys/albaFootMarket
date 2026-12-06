@@ -39,33 +39,27 @@ export function receiptText(s: Sale): string {
     .join("\n");
 }
 
-/** Teks kuitansi di WhatsApp: sapaan, tautan pratinjau PNG, ringkasan, dan rekening bila masih ada tagihan. */
+/** Teks kuitansi ringkas di WhatsApp: sapaan, ringkasan, tautan kuitansi PNG, dan rekening bila masih ada tagihan. */
 export function receiptCaption(s: Sale, slipUrl?: string | null): string {
   const left = owed(s);
-  const sapa = s.buyer ? `Halo kak *${s.buyer}* 👋` : "Halo kak 👋";
+  const sapa = s.buyer ? `Halo kak *${s.buyer}*` : "Halo kak";
   if (s.status === "batal") {
     return [
-      sapa,
+      `${sapa}, transaksi *${s.id}* di *${contact.name}* telah *dibatalkan*.${s.cancelReason ? `\nAlasan: ${s.cancelReason}` : ""}`,
+      ...(slipUrl ? ["", `Kuitansi: ${slipUrl}`] : []),
       "",
-      `Transaksi *${s.id}* di ${contact.name} telah *dibatalkan*.${s.cancelReason ? `\nAlasan: ${s.cancelReason}` : ""}`,
-      ...(slipUrl ? ["", `🖼️ Kuitansi (PNG):\n${slipUrl}`] : []),
-      "",
-      `Info lebih lanjut: ${contact.phone}`,
+      `Info: ${contact.phone}`,
     ].join("\n");
   }
   return [
-    sapa,
+    `${sapa}, terima kasih sudah berbelanja di *${contact.name}*.`,
     "",
-    `Terima kasih sudah berbelanja di *${contact.name}* 🙏`,
-    slipUrl ? `🖼️ Kuitansi pembelian (PNG):\n${slipUrl}` : "Kuitansi pembelian kakak terlampir pada gambar di atas.",
-    "",
-    `🧾 No. kuitansi: *${s.id}*`,
-    `📅 ${formatWaktu(s.at)}`,
-    `💰 Total: *${formatRp(s.total)}*`,
-    left > 0 ? `⏳ Sisa tagihan: *${formatRp(left)}*` : "✅ Status: *LUNAS*",
-    ...(left > 0 ? ["", bankText(), "", "Mohon kirim bukti transfer ke chat ini ya kak. Terima kasih 🙏"] : []),
-    "",
-    `_${contact.name} · ${contact.addressShort}_`,
+    `No. *${s.id}* · ${formatWaktu(s.at)}`,
+    left > 0
+      ? `Total: *${formatRp(s.total)}* · Sisa tagihan: *${formatRp(left)}*`
+      : `Total: *${formatRp(s.total)}* · *LUNAS*`,
+    ...(slipUrl ? ["", `Kuitansi: ${slipUrl}`] : []),
+    ...(left > 0 ? ["", bankText(), "", "Mohon kirim bukti transfer ke chat ini ya kak. Terima kasih."] : []),
   ].join("\n");
 }
 

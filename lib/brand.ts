@@ -42,11 +42,11 @@ export const banks = [
   { bank: "Bank BCA", number: "7150558772", holder: "Narimah" },
 ] as const;
 
-/** Blok teks rekening untuk WhatsApp (tebal dengan tanda bintang). */
+/** Blok teks rekening ringkas untuk WhatsApp (tebal dengan tanda bintang). */
 export function bankText(): string {
   return [
-    "*Pembayaran via transfer*",
-    ...banks.map((b, i) => `${i + 1}. ${b.bank}\n    No. Rek: *${b.number}*\n    A/N: ${b.holder}`),
+    "*Transfer:*",
+    ...banks.map((b) => `${b.bank.replace(/^Bank\s+/i, "")} *${b.number}* (${b.holder})`),
   ].join("\n");
 }
 

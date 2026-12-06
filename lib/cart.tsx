@@ -203,25 +203,25 @@ export type ParsedOrder = {
   ref: string;
 };
 
-/** Teks pesanan WhatsApp beserta tautan struk PNG (format pesan asli `orderMessage` tidak diubah; itu dibaca balik oleh Kasir). */
+/** Teks pesanan WhatsApp ringkas beserta tautan kuitansi PNG (format pesan asli `orderMessage` tidak diubah; itu dibaca balik oleh Kasir). */
 export function orderCaption(items: CartItem[], form: OrderForm, total: CartApi["total"], ref: string, slipUrl?: string | null): string {
-  const line = (i: CartItem) => `• ${i.qty}× ${i.product.name}${i.subtotal === undefined ? "" : ` — ${formatRp(i.subtotal)}`}`;
+  const line = (i: CartItem) => `- ${i.qty}x ${i.product.name}${i.subtotal === undefined ? "" : ` — ${formatRp(i.subtotal)}`}`;
+  const totalText =
+    total.sum === 0 && total.unpriced
+      ? "*Menunggu konfirmasi admin*"
+      : `*${formatRp(total.sum)}*${total.unpriced ? ` (+ ${total.unpriced} item harga dikonfirmasi)` : ""}`;
   return [
-    `Halo *${contact.name}* 👋`,
+    `Halo *${contact.name}*, saya *${form.name || "pembeli"}* ingin konfirmasi pesanan *${ref}*.`,
     "",
-    slipUrl
-      ? `Saya *${form.name || "pembeli"}* ingin memesan.\n🖼️ Struk pesanan (PNG):\n${slipUrl}`
-      : `Saya *${form.name || "pembeli"}* ingin memesan. Struk pesanan terlampir pada gambar di atas.`,
-    "",
-    `🧾 No. pesanan: *${ref}*`,
     ...items.map(line),
-    `💰 Total: ${total.sum === 0 && total.unpriced ? "*Menunggu konfirmasi admin*" : `*${formatRp(total.sum)}*${total.unpriced ? ` (+ ${total.unpriced} item harga dikonfirmasi)` : ""}`}`,
-    `📍 ${form.mode === "ambil" ? "Ambil di toko" : `Diantar${form.address ? `: ${form.address}` : ""}`}`,
-    ...(form.note ? [`📝 Catatan: ${form.note}`] : []),
+    `Total: ${totalText}`,
+    form.mode === "ambil" ? "Ambil di toko" : `Diantar${form.address ? `: ${form.address}` : ""}`,
+    ...(form.note ? [`Catatan: ${form.note}`] : []),
+    ...(slipUrl ? ["", `Kuitansi: ${slipUrl}`] : []),
     "",
     bankText(),
     "",
-    "Mohon dikonfirmasi stok dan ongkirnya ya. Terima kasih 🙏",
+    "Mohon konfirmasinya ya, terima kasih.",
   ].join("\n");
 }
 

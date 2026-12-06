@@ -33,25 +33,27 @@ const stageDetail: Record<OrderStatus, string> = {
   batal: "Pesanan ini telah dibatalkan. Hubungi WhatsApp toko bila ada pertanyaan.",
 };
 
-function buildOrderWaText(order: OrderSlipSnapshot, status: OrderStatus, slipUrl: string): string {
+function buildOrderWaText(order: OrderSlipSnapshot, _status: OrderStatus, slipUrl: string): string {
   const rows = order.items.map(
-    (it) => `• ${it.qty}× ${it.name}${it.price !== undefined ? ` — ${formatRp(it.price * it.qty)}` : ""}`,
+    (it) => `- ${it.qty}x ${it.name}${it.price !== undefined ? ` — ${formatRp(it.price * it.qty)}` : ""}`,
   );
+  const totalText =
+    order.totalEst === 0 && order.unpriced
+      ? "*Menunggu konfirmasi admin*"
+      : `*${formatRp(order.totalEst)}*${order.unpriced ? ` (+ ${order.unpriced} item harga dikonfirmasi)` : ""}`;
   return [
-    `Halo *${contact.name}* 👋`,
+    `Halo *${contact.name}*, saya *${order.name || "pembeli"}* ingin konfirmasi pesanan *${order.ref}*.`,
     "",
-    `Saya *${order.name || "pembeli"}* ingin mengonfirmasi pesanan.${status !== "baru" ? "" : " Struk PNG terlampir."}`,
-    `🖼️ Halaman kuitansi:\n${slipUrl}`,
-    "",
-    `🧾 No. pesanan: *${order.ref}*`,
     ...rows,
-    `💰 Total: ${order.totalEst === 0 && order.unpriced ? "*Menunggu konfirmasi admin*" : `*${formatRp(order.totalEst)}*${order.unpriced ? ` (+ ${order.unpriced} item harga dikonfirmasi)` : ""}`}`,
-    `📍 ${order.delivery === "ambil" ? "Ambil di toko" : `Diantar${order.address ? `: ${order.address}` : ""}`}`,
-    ...(order.note ? [`📝 Catatan: ${order.note}`] : []),
+    `Total: ${totalText}`,
+    order.delivery === "ambil" ? "Ambil di toko" : `Diantar${order.address ? `: ${order.address}` : ""}`,
+    ...(order.note ? [`Catatan: ${order.note}`] : []),
+    "",
+    `Kuitansi: ${slipUrl}`,
     "",
     bankText(),
     "",
-    "Mohon dikonfirmasi stok dan ongkirnya ya. Terima kasih 🙏",
+    "Mohon konfirmasinya ya, terima kasih.",
   ].join("\n");
 }
 
