@@ -147,9 +147,10 @@ export function OrdersManager({
     const picked = await ask({
       title: "Catat pesanan dari pesan WhatsApp?",
       lines: [
-        ["Nama", p.name || "-"],
-        ["No. HP", p.phone || "-"],
-        ["Ambil/antar", p.mode === "antar" ? `Antar: ${p.address || "-"}` : "Ambil di toko"],
+        ["Nama", p.name],
+        ["No. HP", p.phone],
+        ["Ambil/antar", p.mode === "antar" ? "Antar" : "Ambil di toko"],
+        ...(p.mode === "antar" ? [["Alamat antar", p.address] as [string, string]] : []),
         ...p.items.map((i): [string, string] => [i.slug, `${i.qty} pack`]),
       ],
       confirmLabel: "Catat pesanan",

@@ -3,15 +3,36 @@
 import { useState } from "react";
 import { formatRp } from "@/data/products";
 import { PAYMENTS } from "@/lib/payments";
-import type { SaleItem } from "@/lib/sales";
+import { isBlank } from "@/lib/blank";
+import type { Delivery, SaleItem } from "@/lib/sales";
+
+/** Satu baris data pembeli. Kosong ditandai "Kosong" (kuning); `warn` = kosong di sini kemungkinan kelalaian, jadi lebih mencolok. */
+function Row({ label, value, hint, warn }: { label: string; value: string; hint?: string; warn?: boolean }) {
+  return (
+    <p>
+      <span>{label}</span>
+      {isBlank(value) ? (
+        <b className="mark-empty" data-warn={warn ? "true" : undefined}>
+          Kosong{hint ? ` · ${hint}` : ""}
+        </b>
+      ) : (
+        <b>{value}</b>
+      )}
+    </p>
+  );
+}
 
 type Props = {
   items: SaleItem[];
   buyer: string;
+  phone: string;
+  delivery: Delivery;
+  address: string;
   pay: string;
   onPay: (method: string) => void;
   subtotal: number;
   discount: number;
+  shipping: number;
   total: number;
   dp: number;
   paidNow: number;
@@ -38,7 +59,15 @@ export function ConfirmSale(p: Props) {
       <div className="rc-wrap cf-wrap" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Konfirmasi transaksi">
         <div className="cf-card">
           <h3>Konfirmasi transaksi</h3>
-          {p.buyer ? <p className="cf-buyer">Pembeli: {p.buyer}</p> : null}
+
+          {/* Data pembeli: yang kosong diberi tanda supaya tidak terlewat (mis. antar tanpa alamat atau ongkir). */}
+          <div className="cf-sum cf-data">
+            <Row label="Pembeli" value={p.buyer} hint="pembeli umum" />
+            <Row label="No. HP" value={p.phone} />
+            <Row label="Pengambilan" value={p.delivery === "antar" ? "Antar" : p.delivery === "ambil" ? "Ambil di toko" : "Beli di toko"} />
+            {p.delivery === "antar" ? <Row label="Alamat antar" value={p.address} warn /> : null}
+            {p.delivery === "antar" && p.shipping === 0 ? <Row label="Ongkir" value="" hint="tanpa ongkir" warn /> : null}
+          </div>
 
           <ul className="cf-items">
             {p.items.map((i) => (
@@ -52,12 +81,11 @@ export function ConfirmSale(p: Props) {
           </ul>
 
           <div className="cf-sum">
-            {p.discount > 0 ? (
-              <>
-                <p><span>Subtotal</span><span>{formatRp(p.subtotal)}</span></p>
-                <p><span>Potongan</span><span>−{formatRp(p.discount)}</span></p>
-              </>
+            {p.discount > 0 || p.shipping > 0 ? (
+              <p><span>Subtotal barang</span><span>{formatRp(p.subtotal)}</span></p>
             ) : null}
+            {p.discount > 0 ? <p><span>Potongan</span><span>−{formatRp(p.discount)}</span></p> : null}
+            {p.shipping > 0 ? <p><span>Ongkir</span><span>+{formatRp(p.shipping)}</span></p> : null}
             <p className="cf-total"><span>Total</span><b>{formatRp(p.total)}</b></p>
             {p.dp > 0 ? <p><span>DP sudah diterima</span><span>{formatRp(p.dp)}</span></p> : null}
             {p.owedLater > 0 ? <p className="cf-owe"><span>Jadi piutang</span><b>{formatRp(p.owedLater)}</b></p> : null}

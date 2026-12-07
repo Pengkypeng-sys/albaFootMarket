@@ -1,5 +1,6 @@
 "use client";
 
+import { isBlank } from "@/lib/blank";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 /** Satu baris ringkasan di jendela konfirmasi: teks bebas, atau pasangan [label, nilai]. */
@@ -91,7 +92,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                     ) : (
                       <p key={i}>
                         <span>{l[0]}</span>
-                        <b>{l[1]}</b>
+                        {isBlank(l[1]) ? <b className="mark-empty">Kosong</b> : <b>{l[1]}</b>}
                       </p>
                     ),
                   )}

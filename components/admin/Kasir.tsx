@@ -6,7 +6,7 @@ import { parseOrderMessage } from "@/lib/cart";
 import type { Order } from "@/lib/orders";
 import { customerDiscount, phoneKey, type Customer } from "@/lib/customers";
 import { PAYMENTS } from "@/lib/payments";
-import { dayKey, LOW_STOCK, saleTotal, useSales, type Delivery, type SaleInput, type SaleItem } from "@/lib/sales";
+import { dayKey, goodsOf, LOW_STOCK, saleTotal, useSales, type Delivery, type SaleInput, type SaleItem } from "@/lib/sales";
 import { ChartCard, Columns, Kpi } from "./Charts";
 import { useConfirm } from "./Confirm";
 import { ConfirmSale } from "./ConfirmSale";
@@ -49,6 +49,7 @@ export function Kasir({
   const [pay, setPay] = useState(PAYMENTS[0]);
   const [wholesale, setWholesale] = useState(false);
   const [discount, setDiscount] = useState("");
+  const [shipping, setShipping] = useState("");
   const [paidText, setPaidText] = useState("");
   const [received, setReceived] = useState("");
   const [note, setNote] = useState("");
@@ -79,7 +80,7 @@ export function Kasir({
   const today = useMemo(() => {
     const ok = sales.filter((s) => s.status === "ok");
     const revenue = new Map<string, number>();
-    for (const s of ok) revenue.set(dayKey(s.at), (revenue.get(dayKey(s.at)) ?? 0) + s.total);
+    for (const s of ok) revenue.set(dayKey(s.at), (revenue.get(dayKey(s.at)) ?? 0) + goodsOf(s));
     const week = Array.from({ length: 7 }, (_, i) => {
       const d = new Date();
       d.setDate(d.getDate() - (6 - i));
@@ -93,7 +94,7 @@ export function Kasir({
       const h = hours[Number(hourFmt.format(new Date(s.at))) - 6];
       if (h) h.count += 1;
     }
-    const total = list.reduce((sum, s) => sum + s.total, 0);
+    const total = list.reduce((sum, s) => sum + goodsOf(s), 0);
     const peak = Math.max(...hours.map((h) => h.count));
     return { week, count: list.length, total, avg: list.length ? Math.round(total / list.length) : 0, hours, peak };
   }, [sales]);
@@ -109,10 +110,12 @@ export function Kasir({
   const [confirming, setConfirming] = useState(false);
   const over = items.filter((i) => i.qty > (stockOf(i.slug) ?? Infinity));
 
-  // Tagihan: subtotal - potongan; DP pesanan dihitung sudah dibayar; sisanya dibayar sekarang atau jadi piutang.
+  // Tagihan: subtotal - potongan + ongkir; DP pesanan dihitung sudah dibayar; sisanya dibayar sekarang atau jadi piutang.
   const manual = canDiscount ? Math.min(num(discount), subtotal) : 0;
   const disc = Math.min(Math.max(manual, customerDiscount(subtotal, customer)), subtotal);
-  const net = subtotal - disc;
+  // Ongkir hanya untuk pesanan antar (server menolak ongkir bila bukan antar); ditagihkan di atas barang setelah potongan.
+  const ship = delivery === "antar" ? Math.min(num(shipping), 5_000_000) : 0; // batas sama dengan server
+  const net = subtotal - disc + ship;
   const dp = Math.min(orderDeposit, net);
   const dueNow = net - dp;
   const paidNow = canCredit && paidText !== "" ? Math.min(num(paidText), dueNow) : dueNow;
@@ -136,6 +139,7 @@ export function Kasir({
     setDelivery("");
     setAddress("");
     setDiscount("");
+    setShipping("");
     setPaidText("");
     setReceived("");
     setNote("");
@@ -159,6 +163,7 @@ export function Kasir({
         wholesale,
         ...(manual > 0 ? { discount: manual } : {}),
         ...(customerId !== null ? { customerId } : {}),
+        ...(ship > 0 ? { shipping: ship } : {}),
         ...(canCredit && paidText !== "" ? { paid: paidNow } : {}),
         ...(cash && recv > 0 ? { received: recv } : {}),
         phone: phone.trim(),
@@ -494,6 +499,13 @@ export function Kasir({
           </label>
         ) : null}
 
+        {delivery === "antar" ? (
+          <label className="field">
+            Ongkir (Rp)
+            <input value={shipping} onChange={(e) => setShipping(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="0 = tanpa ongkir" autoComplete="off" />
+          </label>
+        ) : null}
+
         {canWholesale ? (
           <label className="adm-check">
             <input type="checkbox" checked={wholesale} onChange={(e) => setWholesale(e.target.checked)} />
@@ -607,10 +619,14 @@ export function Kasir({
         <ConfirmSale
           items={items}
           buyer={buyer.trim()}
+          phone={phone.trim()}
+          delivery={delivery}
+          address={address.trim()}
           pay={pay}
           onPay={setPay}
           subtotal={subtotal}
           discount={disc}
+          shipping={ship}
           total={net}
           dp={dp}
           paidNow={paidNow}

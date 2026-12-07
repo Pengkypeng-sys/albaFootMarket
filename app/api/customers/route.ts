@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   const res = await db.execute(
     `SELECT c.id, c.name, c.phone, c.address, c.type, c.discount_pct, c.note, COALESCE(s.n, 0) AS n, COALESCE(s.t, 0) AS t
      FROM customers c
-     LEFT JOIN (SELECT customer_id, COUNT(*) AS n, SUM(total) AS t FROM sales WHERE status = 'ok' AND customer_id IS NOT NULL GROUP BY customer_id) s
+     LEFT JOIN (SELECT customer_id, COUNT(*) AS n, SUM(total - shipping) AS t FROM sales WHERE status = 'ok' AND customer_id IS NOT NULL GROUP BY customer_id) s
        ON s.customer_id = c.id
      ORDER BY c.name COLLATE NOCASE`,
   );

@@ -16,9 +16,11 @@ export type Sale = {
   pay: string;
   note: string;
   items: SaleItem[];
-  /** Tagihan setelah potongan (subtotal barang dikurangi `discount`). */
+  /** Tagihan: barang dikurangi `discount`, ditambah `shipping`. */
   total: number;
   discount: number;
+  /** Ongkir yang sudah termasuk di `total`; 0 bila tidak ada. */
+  shipping: number;
   /** Total uang masuk dari semua pembayaran. */
   paid: number;
   /** Uang tunai yang diterima saat transaksi (untuk kembalian); 0 bila bukan tunai. */
@@ -47,6 +49,8 @@ export type SaleInput = Pick<Sale, "buyer" | "pay" | "note" | "items"> & {
   address?: string;
   delivery?: Delivery;
   orderId?: string;
+  /** Ongkir (Rp) untuk pesanan antar; ditambahkan ke tagihan. */
+  shipping?: number;
   /** Pelanggan terdaftar; server menerapkan harga grosir dan diskon miliknya. */
   customerId?: number;
 };
@@ -66,6 +70,8 @@ export type StockLogEntry = {
 
 /** Sisa tagihan yang belum dibayar; transaksi batal tidak punya tagihan. */
 export const owed = (s: Sale) => (s.status === "ok" ? Math.max(0, s.total - s.paid) : 0);
+/** Nilai barang setelah potongan, tanpa ongkir: dasar omzet dan laba. Ongkir diteruskan ke kurir, jadi dilaporkan terpisah. */
+export const goodsOf = (s: Sale) => s.total - s.shipping;
 /** Kembalian dari pembayaran tunai saat transaksi (DP sebelumnya tidak ikut dihitung). */
 export const changeOf = (s: Sale) => {
   const first = s.payments.find((p) => p.method !== "DP");
@@ -169,6 +175,8 @@ export function SalesProvider({ children }: { children: ReactNode }) {
             note: input.note,
             wholesale: input.wholesale === true,
             discount: input.discount,
+            shipping: input.shipping,
+            customerId: input.customerId,
             paid: input.paid,
             received: input.received,
             phone: input.phone,

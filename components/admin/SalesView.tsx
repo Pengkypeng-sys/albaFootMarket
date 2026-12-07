@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { formatRp } from "@/data/products";
 import { contact } from "@/lib/brand";
 import { PAYMENTS } from "@/lib/payments";
-import { costOf, dayKey, owed, type Sale } from "@/lib/sales";
+import { costOf, dayKey, goodsOf, owed, type Sale } from "@/lib/sales";
 import { AreaChart, ChartCard, DonutLegend, HBars, Kpi, shortRp, type AreaPoint } from "./Charts";
 import { useConfirm } from "./Confirm";
 import { formatWaktu } from "./Receipt";
@@ -26,7 +26,7 @@ function summarize(list: Sale[]) {
     for (const p of s.payments) byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amount;
     const staff = (byStaff[s.by ?? "-"] ??= { n: 0, sum: 0 });
     staff.n += 1;
-    staff.sum += s.total;
+    staff.sum += goodsOf(s);
     for (const i of s.items) {
       const cur = (products[i.slug] ??= { name: i.name, qty: 0, sum: 0 });
       cur.qty += i.qty;
@@ -34,14 +34,15 @@ function summarize(list: Sale[]) {
     }
     const c = costOf(s);
     if (c.complete) {
-      profit += s.total - c.cost;
+      profit += goodsOf(s) - c.cost;
       profitSales += 1;
     }
   }
   return {
     ok,
-    omzet: ok.reduce((a, s) => a + s.total, 0),
+    omzet: ok.reduce((a, s) => a + goodsOf(s), 0),
     discount: ok.reduce((a, s) => a + s.discount, 0),
+    shipping: ok.reduce((a, s) => a + s.shipping, 0),
     received: ok.reduce((a, s) => a + s.paid, 0),
     owed: ok.reduce((a, s) => a + owed(s), 0),
     packs: ok.reduce((a, s) => a + s.items.reduce((x, i) => x + i.qty, 0), 0),
@@ -124,7 +125,7 @@ export function SalesView({
       const formula = typeof v === "string" && /^[=+\-@\t\r]/.test(s) && !/^\+?[0-9\s()-]+$/.test(s);
       return `"${(formula ? `'${s}` : s).replaceAll('"', '""')}"`;
     };
-    const head = ["No Kuitansi", "Waktu", "Status", "Pembeli", "HP", "Antar/Ambil", "Alamat", "Metode Bayar", "Kasir", "Produk", "Jumlah", "Harga Satuan", "Subtotal Barang", "Potongan", "Total Tagihan", "Dibayar", "Sisa Tagihan", "Alasan Batal"];
+    const head = ["No Kuitansi", "Waktu", "Status", "Pembeli", "HP", "Antar/Ambil", "Alamat", "Metode Bayar", "Kasir", "Produk", "Jumlah", "Harga Satuan", "Subtotal Barang", "Potongan", "Ongkir", "Total Tagihan", "Dibayar", "Sisa Tagihan", "Alasan Batal"];
     if (canSeeProfit) head.push("Modal Satuan");
     const rows: (string | number)[][] = [head];
     for (const s of list)
@@ -145,6 +146,7 @@ export function SalesView({
           i.qty * i.price,
           // Nilai tingkat transaksi hanya di baris pertama agar jumlahnya tidak terhitung ganda di Excel.
           n === 0 ? s.discount : "",
+          n === 0 ? s.shipping : "",
           n === 0 ? s.total : "",
           n === 0 ? s.paid : "",
           n === 0 ? owed(s) : "",
@@ -224,7 +226,7 @@ export function SalesView({
     for (const s of ok) {
       const k = dayKey(s.at);
       const d = byDay.get(k) ?? { total: 0, count: 0 };
-      d.total += s.total;
+      d.total += goodsOf(s);
       d.count += 1;
       byDay.set(k, d);
       for (const p of s.payments) byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amount;
@@ -235,7 +237,7 @@ export function SalesView({
       }
       const c = costOf(s);
       if (c.complete) {
-        profit += s.total - c.cost;
+        profit += goodsOf(s) - c.cost;
         profitSales += 1;
       }
       if (owed(s) > 0) piutang += 1;
@@ -258,7 +260,7 @@ export function SalesView({
     }
     const colors = ["#d90700", "#167a3c", "#1d6b82", "#e0a100", "#a95d00", "#c9bdab"];
     return {
-      omzet: ok.reduce((a, s) => a + s.total, 0),
+      omzet: ok.reduce((a, s) => a + goodsOf(s), 0),
       count: ok.length,
       owed: ok.reduce((a, s) => a + owed(s), 0),
       owedCount: piutang,
@@ -335,6 +337,13 @@ export function SalesView({
           <p>
             <span>Potongan</span>
             <b>{money(sum.discount)}</b>
+          </p>
+        ) : null}
+        {sum.shipping > 0 ? (
+          <p>
+            <span>Ongkir</span>
+            <b>{money(sum.shipping)}</b>
+            <small>di luar omzet dan laba</small>
           </p>
         ) : null}
         {canSeeProfit ? (
@@ -483,6 +492,7 @@ export function SalesView({
                           {formatWaktu(s.at)}
                           {s.buyer ? ` · ${s.buyer}` : ""} · {s.pay === "Piutang" && left === 0 ? "Piutang lunas" : s.pay}
                           {s.discount > 0 ? ` · potongan ${money(s.discount)}` : ""}
+                          {s.shipping > 0 ? ` · ongkir ${money(s.shipping)}` : ""}
                           {s.by ? ` · ${s.by}` : ""}
                         </small>
                       </span>
@@ -549,7 +559,7 @@ export function SalesView({
                 <p>Dicetak {formatWaktu(new Date().toISOString())} oleh {who}</p>
               </header>
               <p className="rc-total"><span>Omzet</span><b>{money(sum.omzet)}</b></p>
-              <p className="rc-pay">{sum.ok.length} transaksi, {sum.packs} pack{sum.cancelled ? `, ${sum.cancelled} batal` : ""}{sum.discount ? `, potongan ${money(sum.discount)}` : ""}</p>
+              <p className="rc-pay">{sum.ok.length} transaksi, {sum.packs} pack{sum.cancelled ? `, ${sum.cancelled} batal` : ""}{sum.discount ? `, potongan ${money(sum.discount)}` : ""}{sum.shipping ? `, ongkir ${money(sum.shipping)} (di luar omzet)` : ""}</p>
               <h3 className="rc-h">Uang masuk</h3>
               {Object.entries(sum.byMethod).map(([m, n]) => (
                 <p key={m} className="rc-pay rc-row"><span>{m}</span><b>{money(n)}</b></p>

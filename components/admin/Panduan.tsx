@@ -78,6 +78,7 @@ const sections: Section[] = [
       { text: "**Tunai**: tekan **Uang pas** atau pecahan yang disarankan, atau ketik **Uang diterima**. Kembalian muncul otomatis. Uang kurang dari tagihan tidak bisa disimpan." },
       { text: "**QRIS**: tekan **Tampilkan QR toko**, pembeli scan lalu membayar. Pastikan uang sudah masuk di HP toko sebelum menyimpan; sistem tidak memeriksanya otomatis." },
       { text: "**Transfer**: pastikan uang sudah masuk ke rekening, lalu centang konfirmasinya." },
+      { text: "Pilih **Pengambilan = Antar** untuk mengisi **Ongkir (Rp)**. Ongkir ditambahkan ke tagihan dan tampil di kuitansi, tetapi tidak dihitung sebagai omzet atau laba.", roles: SELL },
       { text: "Kolom **Potongan (Rp)** untuk memberi potongan harga. Bila pelanggan juga berdiskon, yang lebih besar dipakai (tidak dijumlahkan).", roles: ["owner"] },
       { text: "Centang **Harga grosir** untuk pembeli grosir (berlaku bila jumlahnya mencapai minimum grosir produk).", roles: ["owner", "kanvasing"] },
       { text: "Kolom **Dibayar**: isi lebih kecil dari tagihan = sisanya menjadi **piutang**; kosong = lunas.", roles: ["owner", "kanvasing"] },

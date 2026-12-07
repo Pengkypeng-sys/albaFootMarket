@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { formatRp } from "@/data/products";
+import { isBlank } from "@/lib/blank";
 import type { CartItem, OrderForm } from "@/lib/cart";
+
+/** Isi data pembeli; kosong diberi tanda ("Belum diisi"), `warn` bila kosongnya kemungkinan kelalaian. */
+function Val({ v, warn }: { v: string; warn?: boolean }) {
+  return <dd>{isBlank(v) ? <span className="mark-empty" data-warn={warn ? "true" : undefined}>Belum diisi</span> : v}</dd>;
+}
 
 /**
  * Langkah terakhir pembeli: periksa barang, total, dan data diri, lalu centang sebelum pesanan dikirim ke WhatsApp,
@@ -67,19 +73,19 @@ export function OrderReview({
 
         <dl className="rv-data">
           <dt>Nama</dt>
-          <dd>{form.name.trim() || "-"}</dd>
+          <Val v={form.name.trim()} />
           <dt>No. HP</dt>
-          <dd>{form.phone.trim() || "-"}</dd>
+          <Val v={form.phone.trim()} warn />
           <dt>Diterima</dt>
           <dd>{form.mode === "ambil" ? "Ambil di toko" : "Diantar"}</dd>
           {form.mode === "antar" ? (
             <>
               <dt>Alamat</dt>
-              <dd>{form.address.trim() || "-"}</dd>
+              <Val v={form.address.trim()} warn />
             </>
           ) : null}
           <dt>Catatan</dt>
-          <dd>{form.note.trim() || "-"}</dd>
+          <Val v={form.note.trim()} />
         </dl>
         {!form.phone.trim() ? <p className="fine">Nomor HP kosong. Admin hanya bisa membalas lewat chat WhatsApp ini.</p> : null}
 

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { formatRp, thumb } from "@/data/products";
 import { useCatalog } from "@/lib/catalog";
-import { dayKey, LOW_STOCK, owed, useSales, type Sale } from "@/lib/sales";
+import { dayKey, goodsOf, LOW_STOCK, owed, useSales, type Sale } from "@/lib/sales";
 import { AreaChart, Donut, Ring, shortRp, Sparkline, type AreaPoint } from "./Charts";
 import { formatWaktu } from "./Receipt";
 import { Icon } from "./icons";
@@ -42,7 +42,7 @@ export function DashboardOverview({
   // Transaksi batal tidak masuk omzet, grafik, maupun peringkat.
   const sales = useMemo(() => allSales.filter((s) => s.status === "ok"), [allSales]);
   const owedTotal = useMemo(() => sales.reduce((sum, s) => sum + owed(s), 0), [sales]);
-  const totalRevenue = useMemo(() => sales.reduce((sum, s) => sum + s.total, 0), [sales]);
+  const totalRevenue = useMemo(() => sales.reduce((sum, s) => sum + goodsOf(s), 0), [sales]);
   const totalItemsSold = useMemo(() => sales.reduce((sum, s) => sum + itemQty(s), 0), [sales]);
 
   // Ringkasan per hari untuk 30 hari terakhir; grafik dan kartu mengambil irisannya.
@@ -51,7 +51,7 @@ export function DashboardOverview({
     for (const s of sales) {
       const k = dayKey(s.at);
       const d = byDay.get(k) ?? { total: 0, count: 0, items: 0 };
-      d.total += s.total;
+      d.total += goodsOf(s);
       d.count += 1;
       d.items += itemQty(s);
       byDay.set(k, d);
@@ -177,8 +177,9 @@ export function DashboardOverview({
   const maxHour = Math.max(...hourly, 1);
   const peakHour = hourly.some((c) => c > 0) ? HOURS[hourly.indexOf(Math.max(...hourly))] : null;
 
-  // Piutang: porsi yang sudah dibayar dari seluruh omzet
-  const paidShare = totalRevenue > 0 ? Math.round(((totalRevenue - owedTotal) / totalRevenue) * 100) : 100;
+  // Piutang: porsi tagihan (barang + ongkir) yang sudah dibayar
+  const billed = sales.reduce((sum, s) => sum + s.total, 0);
+  const paidShare = billed > 0 ? Math.round(((billed - owedTotal) / billed) * 100) : 100;
   const stockSegments = [
     { label: "Aman", n: stockStats.healthy, color: "#167a3c" },
     { label: "Menipis", n: stockStats.low, color: "#e0a100" },

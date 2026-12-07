@@ -4556,3 +4556,22 @@ main {
     animation: none;
   }
 }
+
+/* Tanda isian kosong di jendela konfirmasi (dashboard dan ringkasan pesanan pembeli) */
+.mark-empty {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border: 1px dashed #d9a437;
+  border-radius: 999px;
+  background: #fff6dd;
+  color: #8a5a00;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-style: normal;
+}
+
+.mark-empty[data-warn="true"] {
+  border: 1.5px solid #e0a000;
+  background: #ffe9a8;
+  color: #6b4400;
+}

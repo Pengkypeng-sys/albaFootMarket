@@ -1,7 +1,7 @@
 import { contact } from "./brand";
 import { formatRp } from "@/data/products";
 import { renderInvoice, type Invoice } from "./invoiceCanvas";
-import { changeOf, owed, type Sale } from "./sales";
+import { changeOf, goodsOf, owed, type Sale } from "./sales";
 
 const fmtDate = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 const waktu = (iso: string) => `${fmtDate.format(new Date(iso))} WIB`;
@@ -29,8 +29,9 @@ export function saleImage(sale: Sale): Promise<Blob> {
       amount: formatRp(i.qty * i.price),
     })),
     sums: [
-      { label: "Subtotal", value: formatRp(sale.total + sale.discount) },
+      { label: sale.shipping > 0 ? "Subtotal barang" : "Subtotal", value: formatRp(goodsOf(sale) + sale.discount) },
       ...(sale.discount > 0 ? [{ label: "Potongan", value: `−${formatRp(sale.discount)}` }] : []),
+      ...(sale.shipping > 0 ? [{ label: "Ongkir", value: `+${formatRp(sale.shipping)}` }] : []),
     ],
     grand: { label: "Grand Total", value: formatRp(sale.total) },
     pay: cancelled ? undefined : left > 0 ? { owed: true, label: "Sisa tagihan", value: formatRp(left) } : { owed: false, label: `Lunas · ${sale.pay}`, value: formatRp(sale.total) },

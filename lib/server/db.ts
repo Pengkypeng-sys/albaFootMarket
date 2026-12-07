@@ -175,6 +175,7 @@ const columns: [table: string, column: string, ddl: string][] = [
   ["sales", "order_id", "TEXT"],
   ["sale_items", "cost", "INTEGER"], // modal per pack saat transaksi; null = belum diisi
   ["sales", "customer_id", "INTEGER"], // pelanggan terdaftar yang dipilih di kasir; null = pembeli umum
+  ["sales", "shipping", "INTEGER NOT NULL DEFAULT 0"], // ongkir (Rp) yang ditagihkan; sudah termasuk di `total`
   ["customers", "phone_key", "TEXT NOT NULL DEFAULT ''"], // nomor HP dinormalkan (62…); kosong bila nomor tidak ada/terlalu pendek
 ];
 

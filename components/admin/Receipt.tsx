@@ -6,7 +6,7 @@ import { bankText, contact } from "@/lib/brand";
 import { waNumber } from "./OrdersManager";
 import { fileSlug, uploadSlip } from "@/lib/logoImage";
 import { saleImage } from "@/lib/receiptImage";
-import { changeOf, owed, type Sale } from "@/lib/sales";
+import { changeOf, goodsOf, owed, type Sale } from "@/lib/sales";
 import { Icon, type IconName } from "./icons";
 
 const fmtDate = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
@@ -25,7 +25,9 @@ export function receiptText(s: Sale): string {
     "",
     ...rows,
     "",
-    s.discount > 0 ? `Subtotal: ${formatRp(s.total + s.discount)}\nPotongan: ${formatRp(s.discount)}` : "",
+    s.discount > 0 || s.shipping > 0 ? `Subtotal barang: ${formatRp(goodsOf(s) + s.discount)}` : "",
+    s.discount > 0 ? `Potongan: ${formatRp(s.discount)}` : "",
+    s.shipping > 0 ? `Ongkir: ${formatRp(s.shipping)}` : "",
     `*Total: ${formatRp(s.total)}*`,
     ...s.payments.map((p) => `Dibayar ${formatRp(p.amount)} (${p.method})`),
     left > 0 ? `*Sisa tagihan: ${formatRp(left)}*` : "",
@@ -55,6 +57,7 @@ export function receiptCaption(s: Sale, slipUrl?: string | null): string {
     `${sapa}, terima kasih sudah berbelanja di *${contact.name}*.`,
     "",
     `No. *${s.id}* · ${formatWaktu(s.at)}`,
+    ...(s.shipping > 0 ? [`Barang: ${formatRp(goodsOf(s))} + Ongkir: ${formatRp(s.shipping)}`] : []),
     left > 0
       ? `Total: *${formatRp(s.total)}* · Sisa tagihan: *${formatRp(left)}*`
       : `Total: *${formatRp(s.total)}* · *LUNAS*`,
@@ -224,8 +227,9 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
           </ul>
 
           <div className="inv-sum">
-            <p><span>Subtotal</span><span>{formatRp(sale.total + sale.discount)}</span></p>
+            <p><span>{sale.shipping > 0 ? "Subtotal barang" : "Subtotal"}</span><span>{formatRp(goodsOf(sale) + sale.discount)}</span></p>
             {sale.discount > 0 ? <p><span>Potongan</span><span>−{formatRp(sale.discount)}</span></p> : null}
+            {sale.shipping > 0 ? <p><span>Ongkir</span><span>+{formatRp(sale.shipping)}</span></p> : null}
             <p className="inv-grand"><span>Grand Total</span><span>{formatRp(sale.total)}</span></p>
           </div>
 

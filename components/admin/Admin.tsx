@@ -11,7 +11,7 @@ import { useAdminAuth } from "@/lib/auth";
 import { can, roleLabels, type Perm } from "@/lib/roles";
 import { ORDER_STATUSES, orderLabels, type Order, type OrderStatus } from "@/lib/orders";
 import { ChartCard, DonutLegend, HBars, Kpi } from "./Charts";
-import { dayKey, LOW_STOCK, useSales, type Sale, type Stock } from "@/lib/sales";
+import { dayKey, goodsOf, LOW_STOCK, useSales, type Sale, type Stock } from "@/lib/sales";
 import { AdminLogin } from "./AdminLogin";
 import { Icon, type IconName } from "./icons";
 import { DashboardOverview } from "./DashboardOverview";
@@ -611,7 +611,7 @@ function SettingsView({
   const stats = useMemo(() => {
     const okSales = sales.filter((s) => s.status === "ok");
     const byStatus = ORDER_STATUSES.map((st) => ({ st, n: orders.filter((o) => o.status === st).length }));
-    return { omzet: okSales.reduce((sum, s) => sum + s.total, 0), byStatus };
+    return { omzet: okSales.reduce((sum, s) => sum + goodsOf(s), 0), byStatus };
   }, [sales, orders]);
   const statusColor: Record<OrderStatus, string> = {
     baru: "#d90700",

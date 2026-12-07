@@ -14,6 +14,8 @@ export const dynamic = "force-dynamic";
 const DELIVERIES: Delivery[] = ["", "antar", "ambil"];
 
 const money = (v: unknown): number | undefined => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 1_000_000_000 ? v : undefined);
+/** Batas ongkir wajar; potongan dibatasi subtotal, ongkir tidak punya batas lain dan salah ketik akan menggelembungkan piutang. */
+const MAX_SHIPPING = 5_000_000;
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 /** Pemilik melihat semua transaksi; akun lain hanya transaksinya sendiri. Modal hanya untuk yang boleh melihat laba. */
@@ -51,6 +53,7 @@ export async function GET(req: Request) {
       note: String(r.note),
       total: Number(r.total),
       discount: Number(r.discount),
+      shipping: Number(r.shipping ?? 0),
       paid: 0,
       received: Number(r.received),
       phone: String(r.phone),
@@ -131,6 +134,10 @@ export async function POST(req: Request) {
   if (manualDiscount === undefined) return fail(400, "Potongan harga tidak valid.");
   if (manualDiscount > 0 && !can(user.role, "discount")) return fail(403, "Akun ini tidak boleh memberi potongan harga.");
   const customerId = typeof body.customerId === "number" && Number.isInteger(body.customerId) ? body.customerId : undefined;
+  // Ongkir: biaya antar yang ditagihkan ke pembeli. Tidak butuh izin khusus (menambah tagihan, bukan memotong), hanya untuk pesanan antar.
+  const shipping = body.shipping === undefined ? 0 : money(body.shipping);
+  if (shipping === undefined || shipping > MAX_SHIPPING) return fail(400, "Ongkir tidak valid (maksimal Rp 5.000.000).");
+  if (shipping > 0 && delivery !== "antar") return fail(400, "Ongkir hanya untuk pesanan antar.");
 
   const paidIn = body.paid === undefined ? undefined : money(body.paid);
   if (body.paid !== undefined && paidIn === undefined) return fail(400, "Jumlah dibayar tidak valid.");
@@ -174,7 +181,8 @@ export async function POST(req: Request) {
     // Diskon pelanggan terdaftar selalu dihitung server; potongan manual hanya dari akun yang boleh (sudah diperiksa di atas).
     const discount = Math.max(manualDiscount, customerDiscount(subtotal, customer));
     if (discount > subtotal) throw new SaleError(400, "Potongan melebihi total belanja.");
-    const total = subtotal - discount;
+    // Tagihan = barang - potongan + ongkir. Ongkir tidak ikut dipotong dan tidak dihitung sebagai omzet barang (lihat `goodsOf`).
+    const total = subtotal - discount + shipping;
 
     // DP yang sudah diterima untuk pesanan ini dihitung sebagai pembayaran sebelumnya, bukan uang baru.
     let dp = 0;
@@ -198,9 +206,9 @@ export async function POST(req: Request) {
     const received = cash ? receivedIn : 0;
 
     await tx.execute({
-      sql: `INSERT INTO sales (id, at, buyer, pay, note, total, user_id, user_name, discount, received, phone, address, delivery, status, order_id, customer_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?)`,
-      args: [id, at, buyer, pay, note, total, user.id, user.name, discount, received, phone, address, delivery, orderId || null, customerId ?? null],
+      sql: `INSERT INTO sales (id, at, buyer, pay, note, total, user_id, user_name, discount, received, phone, address, delivery, status, order_id, customer_id, shipping)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?, ?)`,
+      args: [id, at, buyer, pay, note, total, user.id, user.name, discount, received, phone, address, delivery, orderId || null, customerId ?? null, shipping],
     });
     for (const [idx, i] of items.entries()) {
       await tx.execute({
@@ -232,7 +240,7 @@ export async function POST(req: Request) {
     await logActivity(
       user,
       "sale",
-      `${id} · ${formatRp(total)} · ${pay}${buyer ? ` · ${buyer}` : ""}${discount > 0 ? ` · potongan ${formatRp(discount)}` : ""}${paid < total ? " · piutang" : ""}`,
+      `${id} · ${formatRp(total)} · ${pay}${buyer ? ` · ${buyer}` : ""}${discount > 0 ? ` · potongan ${formatRp(discount)}` : ""}${shipping > 0 ? ` · ongkir ${formatRp(shipping)}` : ""}${paid < total ? " · piutang" : ""}`,
     );
 
     const withCost = can(user.role, "costs");
@@ -245,6 +253,7 @@ export async function POST(req: Request) {
       items: withCost ? items : items.map(({ cost: _cost, ...rest }) => rest),
       total,
       discount,
+      shipping,
       paid,
       received,
       phone,

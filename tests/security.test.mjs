@@ -341,6 +341,25 @@ describe("masukan jahat", () => {
     }
   });
 
+  test("ongkir: masuk tagihan dan piutang, ditolak bila tidak masuk akal atau bukan antar", async () => {
+    const item = [{ slug: "sambosa-ayam", qty: 1 }];
+    for (const shipping of [-1, 1.5, "10000", 999_999_999]) {
+      const r = await call("/api/sales", { method: "POST", json: { pay: "Tunai", delivery: "antar", shipping, items: item }, cookie: ownerCookie, ip: nextIp() });
+      assert.equal(r.status, 400, `ongkir ${JSON.stringify(shipping)}`);
+    }
+    const nonDelivery = await call("/api/sales", { method: "POST", json: { pay: "Tunai", shipping: 10000, items: item }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(nonDelivery.status, 400, "ongkir tanpa antar diterima");
+
+    const base = (await call("/api/sales", { method: "POST", json: { pay: "Tunai", items: item }, cookie: ownerCookie, ip: nextIp() })).data.sale;
+    const sale = await call("/api/sales", { method: "POST", json: { pay: "Tunai", delivery: "antar", address: "Jl Uji", shipping: 12000, paid: 1000, items: item }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(sale.status, 200);
+    assert.equal(sale.data.sale.shipping, 12000);
+    assert.equal(sale.data.sale.total, base.total + 12000, "ongkir tidak masuk total");
+    assert.equal(sale.data.sale.paid, 1000);
+    const list = (await call("/api/sales", { cookie: ownerCookie, ip: nextIp() })).data.sales;
+    assert.equal(list.find((s) => s.id === sale.data.sale.id).shipping, 12000, "ongkir hilang setelah dimuat ulang");
+  });
+
   test("pesanan publik: baris baru diratakan, kolom staf diabaikan", async () => {
     const r = await call("/api/orders", { method: "POST", json: orderBody({ name: "Budi\nPesanan palsu: Rp 0", address: "Jl A\nBaris 2", mode: "antar", deposit: 999999, pickupDate: "2026-12-01" }), ip: nextIp() });
     assert.equal(r.status, 200);
