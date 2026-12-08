@@ -78,7 +78,7 @@ const sections: Section[] = [
       { text: "**Tunai**: tekan **Uang pas** atau pecahan yang disarankan, atau ketik **Uang diterima**. Kembalian muncul otomatis. Uang kurang dari tagihan tidak bisa disimpan." },
       { text: "**QRIS**: tekan **Tampilkan QR toko**, pembeli scan lalu membayar. Pastikan uang sudah masuk di HP toko sebelum menyimpan; sistem tidak memeriksanya otomatis." },
       { text: "**Transfer**: pastikan uang sudah masuk ke rekening, lalu centang konfirmasinya." },
-      { text: "Pembeli belum bayar? Jangan **Simpan transaksi** (langsung LUNAS). Isi nama, HP, dan Pengambilan, lalu tekan **Buat slip pesanan (belum bayar)** dan kirim tautannya lewat WhatsApp. Saat pembeli bayar, buka tab **Pesanan**, tekan **Proses**, lalu simpan transaksi.", roles: SELL },
+      { text: "Pembeli belum bayar? Jangan **Simpan transaksi** (langsung LUNAS). Isi nama, HP, dan Pengambilan, lalu tekan **Buat slip pesanan (belum bayar)** dan kirim gambar PNG-nya lewat WhatsApp (di komputer: gambar diunduh, lampirkan di chat yang terbuka). Saat pembeli bayar, buka tab **Pesanan**, tekan **Proses**, lalu simpan transaksi.", roles: SELL },
       { text: "Pilih **Pengambilan = Antar** untuk mengisi **Ongkir (Rp)**. Ongkir ditambahkan ke tagihan dan tampil di kuitansi, tetapi tidak dihitung sebagai omzet atau laba.", roles: SELL },
       { text: "Kolom **Potongan (Rp)** untuk memberi potongan harga. Bila pelanggan juga berdiskon, yang lebih besar dipakai (tidak dijumlahkan).", roles: ["owner"] },
       { text: "Centang **Harga grosir** untuk pembeli grosir (berlaku bila jumlahnya mencapai minimum grosir produk).", roles: ["owner", "kanvasing"] },

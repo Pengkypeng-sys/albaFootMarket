@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatRp } from "@/data/products";
 import { bankText, contact } from "@/lib/brand";
 import type { Order } from "@/lib/orders";
+import { fileSlug } from "@/lib/logoImage";
 import { waNumber } from "./OrdersManager";
 
 /** Pesan WhatsApp ke pembeli: nomor pesanan, perkiraan total, tautan slip, dan rekening (pesanan belum dibayar). */
@@ -23,10 +24,47 @@ function slipText(o: Order, url: string | null) {
   ].join("\n");
 }
 
-/** Dialog setelah kasir membuat slip pesanan: tautan slip, salin, dan kirim ke WhatsApp pembeli. */
-export function OrderSlipReady({ order, url, onClose }: { order: Order; url: string | null; onClose: () => void }) {
+/** Dialog setelah kasir membuat slip pesanan: gambar PNG slip untuk dikirim ke WhatsApp pembeli, plus tautan slip. */
+export function OrderSlipReady({ order, url, blob, onClose }: { order: Order; url: string | null; blob: Blob | null; onClose: () => void }) {
   const [hint, setHint] = useState("");
+  const [canShare, setCanShare] = useState(false);
   const to = waNumber(order.phone);
+  const chat = `https://wa.me/${to}?text=${encodeURIComponent(slipText(order, url))}`;
+  const file = blob ? new File([blob], `pesanan-${[fileSlug(order.name), order.ref ?? order.id].filter(Boolean).join("-")}.png`, { type: "image/png" }) : null;
+
+  useEffect(() => {
+    try {
+      setCanShare(Boolean(navigator.canShare?.({ files: [new File([""], "a.png", { type: "image/png" })] })));
+    } catch {
+      setCanShare(false);
+    }
+  }, []);
+
+  const download = () => {
+    if (!file) return;
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  /** HP: kirim gambar PNG asli + teks lewat lembar bagikan. Komputer: unduh PNG, buka chat pembeli, lalu lampirkan gambarnya. */
+  const send = async () => {
+    setHint("");
+    if (file && canShare) {
+      try {
+        await navigator.share({ files: [file], text: slipText(order, url) });
+        if (order.phone) setHint(`Di WhatsApp, pilih chat ${order.name} (${order.phone}).`);
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setHint("Gagal membagikan gambar. Coba Unduh PNG.");
+      }
+      return;
+    }
+    if (file) {
+      download();
+      setHint("Gambar slip diunduh. Lampirkan gambar itu di chat WhatsApp yang terbuka.");
+    }
+    window.open(chat, "_blank", "noopener,noreferrer");
+  };
 
   const copy = async () => {
     try {
@@ -58,14 +96,14 @@ export function OrderSlipReady({ order, url, onClose }: { order: Order; url: str
           {!order.phone ? <p className="adm-warn">Nomor HP kosong. Pesan akan dibuka tanpa tujuan; pilih chat pembeli di WhatsApp.</p> : null}
         </div>
         <div className="rc-actions cf-actions">
-          <a
-            className="btn btn-red"
-            href={`https://wa.me/${to}?text=${encodeURIComponent(slipText(order, url))}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Kirim WhatsApp
-          </a>
+          <button className="btn btn-red" type="button" onClick={send}>
+            Kirim WhatsApp{file ? " (PNG)" : ""}
+          </button>
+          {file ? (
+            <button className="btn" type="button" onClick={download}>
+              Unduh PNG
+            </button>
+          ) : null}
           {url ? (
             <button className="btn" type="button" onClick={copy}>
               Salin tautan

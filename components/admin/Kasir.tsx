@@ -66,7 +66,7 @@ export function Kasir({
   const [orderText, setOrderText] = useState("");
   const [orderInfo, setOrderInfo] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [slip, setSlip] = useState<{ order: Order; url: string | null } | null>(null);
+  const [slip, setSlip] = useState<{ order: Order; url: string | null; blob: Blob | null } | null>(null);
   const [slipBusy, setSlipBusy] = useState(false);
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [qrisSrc] = useQris();
@@ -193,7 +193,7 @@ export function Kasir({
       });
       const blob = await orderSlipImage({ ...order, ref }, "baru").catch(() => null);
       const url = blob ? await uploadSlip("order", ref, blob) : null;
-      setSlip({ order, url });
+      setSlip({ order, url, blob });
       reset();
     } catch (err) {
       alert(err instanceof Error ? err.message : "Slip pesanan gagal dibuat.");
@@ -671,7 +671,7 @@ export function Kasir({
           </button>
         ) : null}
       </aside>
-      {slip ? <OrderSlipReady order={slip.order} url={slip.url} onClose={() => setSlip(null)} /> : null}
+      {slip ? <OrderSlipReady order={slip.order} url={slip.url} blob={slip.blob} onClose={() => setSlip(null)} /> : null}
       {confirming ? (
         <ConfirmSale
           items={items}
