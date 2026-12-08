@@ -512,6 +512,26 @@ describe("struk: batas akses per akun dan penyimpanan", () => {
     assert.equal((await upload("sale", secretId, { cookie: ownerCookie })).status, 200, "pemilik harus tetap bisa");
   });
 
+  test("slip pesanan dari kasir: pesanan tercatat tanpa transaksi, slip bisa dibuka; orang lain tidak bisa menempel slip di pesanan itu", async () => {
+    const kasir = (await login("kasiruji", "kopi-susu-tebu-77")).cookie;
+    const stockBefore = (await call("/api/stock", { cookie: ownerCookie, ip: nextIp() })).data;
+    const salesBefore = (await call("/api/sales", { cookie: ownerCookie, ip: nextIp() })).data.sales.length;
+    const ord = orderBody({ name: "Pembeli Slip Kasir", mode: "ambil" });
+    const made = await call("/api/orders", { method: "POST", json: ord, cookie: kasir, ip: nextIp() });
+    assert.equal(made.status, 200);
+    assert.equal(made.data.order.source, "staff");
+    assert.equal(made.data.order.status, "baru");
+    const slip = await upload("order", ord.ref, { cookie: kasir });
+    assert.equal(slip.status, 200);
+    const page = await call(slip.data.url, { ip: nextIp() });
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Pembeli Slip Kasir/);
+    // Slip pesanan tidak mengurangi stok dan tidak membuat transaksi (itu terjadi saat pesanan diproses di Kasir).
+    assert.deepEqual((await call("/api/stock", { cookie: ownerCookie, ip: nextIp() })).data, stockBefore, "stok berkurang saat slip dibuat");
+    assert.equal((await call("/api/sales", { cookie: ownerCookie, ip: nextIp() })).data.sales.length, salesBefore, "slip pesanan membuat transaksi");
+    assert.equal((await upload("order", ord.ref, { ip: nextIp() })).status, 403, "orang tanpa login bisa menempel slip di pesanan kasir");
+  });
+
   test("penyimpanan struk pesanan publik dibatasi; kuitansi staf dan pemesanan tidak ikut terhenti", async () => {
     const { createClient } = await import("@libsql/client");
     const db = createClient({ url: `file:${DB_FILE}` });

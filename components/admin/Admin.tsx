@@ -242,6 +242,7 @@ export function Admin() {
             <Kasir
               priced={priced}
               stockOf={stockOf}
+              onCreateOrder={ordersApi.create}
               onSave={async (s) => {
                 setShown(await record(s));
                 if (s.customerId) void reloadCustomers();

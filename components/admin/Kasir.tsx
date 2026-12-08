@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { categories, formatRp, thumb, unitPrice, type Product } from "@/data/products";
-import { parseOrderMessage } from "@/lib/cart";
+import { newOrderRef, parseOrderMessage } from "@/lib/cart";
+import { uploadSlip } from "@/lib/logoImage";
+import { orderSlipImage } from "@/lib/orderImage";
 import type { Order } from "@/lib/orders";
 import { customerDiscount, phoneKey, type Customer } from "@/lib/customers";
 import { PAYMENTS } from "@/lib/payments";
@@ -10,6 +12,7 @@ import { dayKey, goodsOf, LOW_STOCK, saleTotal, useSales, type Delivery, type Sa
 import { ChartCard, Columns, Kpi } from "./Charts";
 import { useConfirm } from "./Confirm";
 import { ConfirmSale } from "./ConfirmSale";
+import { OrderSlipReady } from "./OrderSlipReady";
 import { QrisModal, useQris } from "./Qris";
 import "./Kasir-charts.css";
 
@@ -23,6 +26,7 @@ export function Kasir({
   priced,
   stockOf,
   onSave,
+  onCreateOrder,
   canWholesale,
   canDiscount,
   canCredit,
@@ -33,6 +37,8 @@ export function Kasir({
   priced: Product[];
   stockOf: (slug: string) => number | undefined;
   onSave: (s: SaleInput) => Promise<void>;
+  /** Mencatat pesanan belum bayar (slip pesanan); mengembalikan pesanan dari server. */
+  onCreateOrder: (body: Record<string, unknown>) => Promise<Order>;
   canWholesale: boolean;
   canDiscount: boolean;
   canCredit: boolean;
@@ -60,6 +66,8 @@ export function Kasir({
   const [orderText, setOrderText] = useState("");
   const [orderInfo, setOrderInfo] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [slip, setSlip] = useState<{ order: Order; url: string | null } | null>(null);
+  const [slipBusy, setSlipBusy] = useState(false);
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [qrisSrc] = useQris();
   const [showQr, setShowQr] = useState(false);
@@ -149,6 +157,49 @@ export function Kasir({
     setCustomerId(null);
     setOrderText("");
     setOrderInfo(null);
+  };
+
+  /** Slip pesanan: catat sebagai Pesanan (belum bayar, stok belum berkurang), buat PNG-nya, lalu kirim ke pembeli. */
+  const makeSlip = async () => {
+    if (!items.length || slipBusy) return;
+    if (delivery !== "ambil" && delivery !== "antar") {
+      alert("Pilih Pengambilan: Ambil di toko atau Antar, lalu buat slip pesanan.");
+      return;
+    }
+    const picked = await ask({
+      title: "Buat slip pesanan?",
+      lines: [
+        ["Pembeli", buyer.trim()],
+        ["No. HP", phone.trim()],
+        ["Pengambilan", delivery === "antar" ? "Antar" : "Ambil di toko"],
+        ...(delivery === "antar" ? [["Alamat antar", address.trim()] as [string, string]] : []),
+        ...items.map((i): [string, string] => [i.name, `${i.qty} pack`]),
+        "Belum ada pembayaran dan stok belum berkurang. Slip memakai harga eceran; potongan dan ongkir dihitung saat pesanan diproses di Kasir.",
+      ],
+      confirmLabel: "Buat slip",
+    });
+    if (picked === null) return;
+    setSlipBusy(true);
+    try {
+      const ref = newOrderRef();
+      const order = await onCreateOrder({
+        ref,
+        name: buyer.trim(),
+        phone: phone.trim(),
+        mode: delivery,
+        address: delivery === "antar" ? address.trim() : "",
+        note: note.trim(),
+        items: items.map((i) => ({ slug: i.slug, qty: i.qty })),
+      });
+      const blob = await orderSlipImage({ ...order, ref }, "baru").catch(() => null);
+      const url = blob ? await uploadSlip("order", ref, blob) : null;
+      setSlip({ order, url });
+      reset();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Slip pesanan gagal dibuat.");
+    } finally {
+      setSlipBusy(false);
+    }
   };
 
   const save = async () => {
@@ -614,7 +665,13 @@ export function Kasir({
         <button className="btn btn-red btn-block" type="button" disabled={!items.length || over.length > 0 || short || saving} onClick={() => setConfirming(true)}>
           Simpan transaksi
         </button>
+        {!orderId ? (
+          <button className="btn btn-block" type="button" disabled={!items.length || saving || slipBusy} onClick={makeSlip}>
+            {slipBusy ? "Membuat slip…" : "Buat slip pesanan (belum bayar)"}
+          </button>
+        ) : null}
       </aside>
+      {slip ? <OrderSlipReady order={slip.order} url={slip.url} onClose={() => setSlip(null)} /> : null}
       {confirming ? (
         <ConfirmSale
           items={items}
