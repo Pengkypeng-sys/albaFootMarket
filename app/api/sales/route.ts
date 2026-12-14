@@ -1,7 +1,7 @@
 import { formatRp, unitPrice, type Product } from "@/data/products";
 import { PAYMENTS } from "@/lib/payments";
 import type { Delivery, Payment, Sale, SaleItem } from "@/lib/sales";
-import { customerDiscount, type Customer } from "@/lib/customers";
+import { customerDiscount, wibDate, type Customer } from "@/lib/customers";
 import { can } from "@/lib/roles";
 import { fail, guard, ok, readJson } from "@/lib/server/auth";
 import { getDb } from "@/lib/server/db";
@@ -54,6 +54,7 @@ export async function GET(req: Request) {
       total: Number(r.total),
       discount: Number(r.discount),
       shipping: Number(r.shipping ?? 0),
+      dueDate: String(r.due_date ?? ""),
       paid: 0,
       received: Number(r.received),
       phone: String(r.phone),
@@ -147,11 +148,11 @@ export async function POST(req: Request) {
   const db = await getDb();
   const tx = await db.transaction("write");
   try {
-    let customer: Pick<Customer, "type" | "discountPct"> | undefined;
+    let customer: Pick<Customer, "type" | "discountPct" | "termDays"> | undefined;
     if (customerId !== undefined) {
-      const c = (await tx.execute({ sql: "SELECT type, discount_pct FROM customers WHERE id = ?", args: [customerId] })).rows[0];
+      const c = (await tx.execute({ sql: "SELECT type, discount_pct, terms_days FROM customers WHERE id = ?", args: [customerId] })).rows[0];
       if (!c) throw new SaleError(400, "Pelanggan tidak ditemukan.");
-      customer = { type: c.type === "grosir" ? "grosir" : "umum", discountPct: Number(c.discount_pct) };
+      customer = { type: c.type === "grosir" ? "grosir" : "umum", discountPct: Number(c.discount_pct), termDays: Number(c.terms_days) };
     }
     // Pelanggan grosir selalu dapat harga grosir, walau akun kasirnya tidak punya izin grosir.
     const useWholesale = wholesale || customer?.type === "grosir";
@@ -194,10 +195,13 @@ export async function POST(req: Request) {
     }
     const paidNow = paidIn ?? total - dp;
     if (dp + paidNow > total) throw new SaleError(400, "Jumlah dibayar melebihi tagihan.");
-    if (dp + paidNow < total && !can(user.role, "credit")) throw new SaleError(403, "Akun ini tidak boleh menjual dengan bayar belakangan.");
+    const termDays = customer?.termDays ?? 0;
+    // Pelanggan bertempo (TOP) sudah disetujui pemilik/akun piutang saat didaftarkan, jadi semua akun kasir boleh mencatat tagihannya sebagai piutang.
+    if (dp + paidNow < total && !can(user.role, "credit") && termDays === 0) throw new SaleError(403, "Akun ini tidak boleh menjual dengan bayar belakangan.");
     const cash = chosenPay === "Tunai" && paidNow > 0;
     if (cash && receivedIn > 0 && receivedIn < paidNow) throw new SaleError(400, "Uang diterima kurang dari yang dibayar.");
     const paid = dp + paidNow;
+    const dueDate = paid < total && termDays > 0 ? wibDate(termDays) : "";
     const pay = paid === 0 && total > 0 ? "Piutang" : chosenPay;
 
     const now = new Date();
@@ -206,9 +210,9 @@ export async function POST(req: Request) {
     const received = cash ? receivedIn : 0;
 
     await tx.execute({
-      sql: `INSERT INTO sales (id, at, buyer, pay, note, total, user_id, user_name, discount, received, phone, address, delivery, status, order_id, customer_id, shipping)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?, ?)`,
-      args: [id, at, buyer, pay, note, total, user.id, user.name, discount, received, phone, address, delivery, orderId || null, customerId ?? null, shipping],
+      sql: `INSERT INTO sales (id, at, buyer, pay, note, total, user_id, user_name, discount, received, phone, address, delivery, status, order_id, customer_id, shipping, due_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?, ?, ?)`,
+      args: [id, at, buyer, pay, note, total, user.id, user.name, discount, received, phone, address, delivery, orderId || null, customerId ?? null, shipping, dueDate],
     });
     for (const [idx, i] of items.entries()) {
       await tx.execute({
@@ -254,6 +258,7 @@ export async function POST(req: Request) {
       total,
       discount,
       shipping,
+      dueDate,
       paid,
       received,
       phone,

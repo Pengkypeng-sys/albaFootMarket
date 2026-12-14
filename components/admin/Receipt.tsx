@@ -6,7 +6,7 @@ import { bankText, contact } from "@/lib/brand";
 import { waNumber } from "./OrdersManager";
 import { fileSlug, uploadSlip } from "@/lib/logoImage";
 import { saleImage } from "@/lib/receiptImage";
-import { changeOf, goodsOf, owed, type Sale } from "@/lib/sales";
+import { changeOf, formatDue, goodsOf, owed, type Sale } from "@/lib/sales";
 import { Icon, type IconName } from "./icons";
 
 const fmtDate = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
@@ -30,7 +30,7 @@ export function receiptText(s: Sale): string {
     s.shipping > 0 ? `Ongkir: ${formatRp(s.shipping)}` : "",
     `*Total: ${formatRp(s.total)}*`,
     ...s.payments.map((p) => `Dibayar ${formatRp(p.amount)} (${p.method})`),
-    left > 0 ? `*Sisa tagihan: ${formatRp(left)}*` : "",
+    left > 0 ? `*Sisa tagihan: ${formatRp(left)}*${s.dueDate ? ` (jatuh tempo ${formatDue(s.dueDate)})` : ""}` : "",
     s.note ? `Catatan: ${s.note}` : "",
     "",
     s.by ? `Dilayani oleh ${s.by}` : "",
@@ -59,7 +59,7 @@ export function receiptCaption(s: Sale, slipUrl?: string | null): string {
     `No. *${s.id}* · ${formatWaktu(s.at)}`,
     ...(s.shipping > 0 ? [`Barang: ${formatRp(goodsOf(s))} + Ongkir: ${formatRp(s.shipping)}`] : []),
     left > 0
-      ? `Total: *${formatRp(s.total)}* · Sisa tagihan: *${formatRp(left)}*`
+      ? `Total: *${formatRp(s.total)}* · Sisa tagihan: *${formatRp(left)}*${s.dueDate ? ` · jatuh tempo *${formatDue(s.dueDate)}*` : ""}`
       : `Total: *${formatRp(s.total)}* · *LUNAS*`,
     ...(slipUrl ? ["", `Kuitansi: ${slipUrl}`] : []),
     ...(left > 0 ? ["", bankText(), "", "Mohon kirim bukti transfer ke chat ini ya kak. Terima kasih."] : []),
@@ -211,6 +211,7 @@ export function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) 
               </Info>
             ) : null}
             {delivery ? <Info icon="store" label="Pengambilan">{delivery}</Info> : null}
+            {!cancelled && left > 0 && sale.dueDate ? <Info icon="calendar" label="Jatuh tempo">{formatDue(sale.dueDate)}</Info> : null}
           </section>
 
           <ul className="inv-items">

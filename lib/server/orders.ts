@@ -39,6 +39,8 @@ export async function loadOrders(db: Pick<Client, "execute">, where = "", args: 
       pickupDate: String(h.pickup_date),
       deposit: Number(h.deposit),
       totalEst: Number(h.total_est),
+      discount: Number(h.discount ?? 0),
+      ...(h.customer_id !== null && h.customer_id !== undefined ? { customerId: Number(h.customer_id) } : {}),
       unpriced: list.filter((i) => i.price === undefined).length,
       ...(h.sale_id ? { saleId: String(h.sale_id) } : {}),
       source: String(h.source) === "staff" ? "staff" : "web",

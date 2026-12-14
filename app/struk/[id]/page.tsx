@@ -63,6 +63,7 @@ async function loadSlip(id: string): Promise<SlipPageData | null> {
         address: order.address,
         note: order.note,
         totalEst: order.totalEst,
+        discount: order.discount,
         unpriced: order.unpriced,
         items: order.items,
       };

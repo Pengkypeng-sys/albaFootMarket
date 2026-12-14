@@ -7,9 +7,9 @@ import { customerTypeLabels, phoneKey, type Customer, type CustomerType } from "
 import { useConfirm } from "./Confirm";
 import { ChartCard, Columns, DonutLegend, HBars, Kpi } from "./Charts";
 
-type Draft = { id: number | null; name: string; phone: string; address: string; type: CustomerType; discountPct: string; note: string };
+type Draft = { id: number | null; name: string; phone: string; address: string; type: CustomerType; discountPct: string; note: string; termDays: string };
 
-const blank: Draft = { id: null, name: "", phone: "", address: "", type: "umum", discountPct: "", note: "" };
+const blank: Draft = { id: null, name: "", phone: "", address: "", type: "umum", discountPct: "", note: "", termDays: "" };
 
 /** Daftar pelanggan: catat, ubah, cari. Grosir dan diskon pelanggan dipakai otomatis di Kasir. */
 export function CustomersManager({
@@ -17,12 +17,15 @@ export function CustomersManager({
   onChanged,
   canType,
   canDiscount,
+  canTerms,
   canDelete,
 }: {
   customers: Customer[];
   onChanged: () => Promise<void>;
   canType: boolean;
   canDiscount: boolean;
+  /** Boleh mengatur tempo bayar (izin piutang). */
+  canTerms: boolean;
   canDelete: boolean;
 }) {
   const ask = useConfirm();
@@ -51,7 +54,11 @@ export function CustomersManager({
       { label: ">10%", test: (p: number) => p > 10 },
     ];
     const spent = customers.reduce((s, c) => s + c.spent, 0);
+    const owed = customers.reduce((s, c) => s + c.owed, 0);
+    const overdue = customers.reduce((s, c) => s + c.overdue, 0);
     return {
+      owed,
+      overdue,
       total: customers.length,
       grosir,
       umum: customers.length - grosir,
@@ -93,6 +100,11 @@ export function CustomersManager({
       setMsg({ ok: false, text: "Diskon harus 0–100%." });
       return;
     }
+    const terms = Number(draft.termDays) || 0;
+    if (terms < 0 || terms > 90) {
+      setMsg({ ok: false, text: "Tempo bayar harus 0–90 hari." });
+      return;
+    }
     const json = {
       name: draft.name,
       phone: draft.phone,
@@ -101,6 +113,7 @@ export function CustomersManager({
       // Kolom yang tidak boleh diubah akun ini tidak dikirim, agar nilai lama tidak ikut ditolak server.
       ...(canType ? { type: draft.type } : {}),
       ...(canDiscount ? { discountPct: pct } : {}),
+      ...(canTerms ? { termDays: terms } : {}),
     };
     const done = draft.id === null ? `${draft.name} ditambahkan.` : `${draft.name} disimpan.`;
     const picked = await ask({
@@ -111,6 +124,7 @@ export function CustomersManager({
         ["Alamat", draft.address.trim() || "-"],
         ["Jenis", customerTypeLabels[draft.type]],
         ["Diskon otomatis", `${pct}%`],
+        ["Tempo bayar (TOP)", terms > 0 ? `${terms} hari` : "bayar langsung"],
         ["Catatan", draft.note.trim() || "-"],
       ],
       confirmLabel: draft.id === null ? "Tambah pelanggan" : "Simpan perubahan",
@@ -127,6 +141,7 @@ export function CustomersManager({
         <Kpi label="Total pelanggan" value={String(stats.total)} sub={`${stats.umum} umum`} color="#d90700" />
         <Kpi label="Pelanggan grosir" value={String(stats.grosir)} sub={stats.total ? `${Math.round((stats.grosir / stats.total) * 100)}% dari pelanggan` : "Belum ada"} color="#1d6b82" />
         <Kpi label="Rata-rata diskon" value={`${stats.avgDiscount.toFixed(1).replace(".", ",")}%`} sub="Semua pelanggan" color="#a95d00" />
+        {stats.owed > 0 ? <Kpi label="Piutang pelanggan" value={formatRp(stats.owed)} sub={stats.overdue > 0 ? `${formatRp(stats.overdue)} lewat jatuh tempo` : "Belum ada yang lewat tempo"} color="#a30500" /> : null}
         {stats.hasSpent ? <Kpi label="Total belanja" value={formatRp(stats.spent)} sub={`${stats.sales} transaksi`} color="#167a3c" /> : null}
       </div>
       <div className="dv-two">
@@ -192,6 +207,17 @@ export function CustomersManager({
           />
         </label>
         <label className="field">
+          <span>Tempo bayar / TOP (hari)</span>
+          <input
+            value={draft.termDays}
+            disabled={!canTerms}
+            onChange={(e) => set({ termDays: e.target.value.replace(/\D/g, "").slice(0, 2) })}
+            inputMode="numeric"
+            placeholder="0 = bayar langsung, 7 = seminggu"
+            autoComplete="off"
+          />
+        </label>
+        <label className="field">
           <span>Catatan</span>
           <input value={draft.note} onChange={(e) => set({ note: e.target.value })} autoComplete="off" />
         </label>
@@ -239,10 +265,13 @@ export function CustomersManager({
                   {c.name}
                   {c.type === "grosir" ? <span className="um-badge">Grosir</span> : null}
                   {c.discountPct > 0 ? <span className="um-badge">Diskon {c.discountPct}%</span> : null}
+                  {c.termDays > 0 ? <span className="um-badge">Tempo {c.termDays} hari</span> : null}
+                  {c.overdue > 0 ? <span className="um-badge" style={{ background: "#fde4e2", color: "#a30500" }}>Lewat tempo {formatRp(c.overdue)}</span> : null}
                 </strong>
                 <small>
                   {[c.phone, c.address, c.note].filter(Boolean).join(" · ") || customerTypeLabels[c.type]}
                   {showStats ? ` · ${c.sales} transaksi, ${formatRp(c.spent)}` : ""}
+                  {showStats && c.owed > 0 ? ` · piutang ${formatRp(c.owed)}` : ""}
                 </small>
               </div>
               <div className="um-actions">
@@ -251,7 +280,7 @@ export function CustomersManager({
                   className="btn btn-sm"
                   disabled={busy}
                   onClick={() => {
-                    setDraft({ id: c.id, name: c.name, phone: c.phone, address: c.address, type: c.type, discountPct: c.discountPct ? String(c.discountPct) : "", note: c.note });
+                    setDraft({ id: c.id, name: c.name, phone: c.phone, address: c.address, type: c.type, discountPct: c.discountPct ? String(c.discountPct) : "", note: c.note, termDays: c.termDays ? String(c.termDays) : "" });
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
                 >

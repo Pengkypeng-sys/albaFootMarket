@@ -293,6 +293,7 @@ export function Admin() {
               onChanged={reloadCustomers}
               canType={Boolean(role && can(role, "wholesale"))}
               canDiscount={Boolean(role && can(role, "discount"))}
+              canTerms={Boolean(role && can(role, "credit"))}
               canDelete={Boolean(role && can(role, "sales_all"))}
             />
           ) : null}

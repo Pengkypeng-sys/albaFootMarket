@@ -64,6 +64,7 @@ const sections: Section[] = [
       { text: "Kolom **Diskon otomatis (%)** dipotong dari total belanja di Kasir.", roles: ["owner"] },
       { text: "Anda hanya bisa menambah pelanggan **Umum** tanpa diskon. Minta Pemilik atau Sales kanvasing bila pelanggan perlu dijadikan grosir atau diberi diskon.", roles: ["kasir"] },
       { text: "Jenis Grosir dan diskon hanya bisa diatur Pemilik atau Sales kanvasing; diskon % hanya Pemilik.", roles: ["kanvasing"] },
+      { text: "**Tempo bayar / TOP (hari)** untuk pelanggan B2B yang membayar belakangan (mis. 7 = seminggu). Di Kasir, pelanggan itu otomatis jadi piutang dengan jatuh tempo, dan daftar pelanggan menampilkan piutang serta tanda Lewat tempo.", roles: ["owner", "kanvasing"] },
       { text: "**Hapus** pelanggan hanya oleh Pemilik; transaksi lamanya tetap ada. Pemilik juga melihat jumlah transaksi dan total belanja tiap pelanggan.", roles: ["owner"] },
     ],
   },
@@ -73,7 +74,8 @@ const sections: Section[] = [
     roles: SELL,
     items: [
       { text: "Cari produk, tekan **+** untuk jumlah. Panel **Detail Transaksi** di kanan menampilkan belanjaan dan harganya; **✕** menghapus satu barang, **Kosongkan semua** mengosongkan isian." },
-      { text: "**Pelanggan terdaftar**: pilih dari daftar untuk mengisi nama, HP, dan alamat. Pelanggan grosir otomatis dapat harga grosir, dan diskon % pelanggan dipotong dari total. **Lepas** bila salah pilih." },
+      { text: "**Pelanggan terdaftar**: pilih dari daftar untuk mengisi nama, HP, dan alamat. Pelanggan grosir otomatis dapat harga grosir, dan diskon % pelanggan dipotong dari total. **Lepas** bila salah pilih. Slip pesanan juga memakai harga dan diskon pelanggan ini." },
+      { text: "Pelanggan dengan **Tempo bayar** (TOP) otomatis dicatat sebagai piutang: kolom Dibayar terisi 0 dan jatuh tempo muncul di konfirmasi. Isi Dibayar bila pembeli memberi uang muka." },
       { text: "Nama dan HP pembeli boleh kosong untuk pembeli umum. Pilih beli di toko, ambil, atau antar (isi alamat)." },
       { text: "**Tunai**: tekan **Uang pas** atau pecahan yang disarankan, atau ketik **Uang diterima**. Kembalian muncul otomatis. Uang kurang dari tagihan tidak bisa disimpan." },
       { text: "**QRIS**: tekan **Tampilkan QR toko**, pembeli scan lalu membayar. Pastikan uang sudah masuk di HP toko sebelum menyimpan; sistem tidak memeriksanya otomatis." },

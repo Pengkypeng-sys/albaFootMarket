@@ -14,6 +14,7 @@ function slipText(o: Order, url: string | null) {
     `Halo kak${o.name ? ` *${o.name}*` : ""}, pesanan Anda di *${contact.name}* sudah kami catat.`,
     "",
     `No. pesanan: *${o.id}*`,
+    ...(o.discount > 0 ? [`Subtotal: ${formatRp(o.totalEst + o.discount)} · Potongan: ${formatRp(o.discount)}`] : []),
     `Total: ${total}${o.delivery === "antar" ? " + ongkir (dikonfirmasi admin)" : ""}`,
     "Status: *menunggu pembayaran*",
     ...(url ? ["", `Slip pesanan: ${url}`] : []),

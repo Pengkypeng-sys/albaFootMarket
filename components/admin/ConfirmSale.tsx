@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatRp } from "@/data/products";
 import { PAYMENTS } from "@/lib/payments";
 import { isBlank } from "@/lib/blank";
-import type { Delivery, SaleItem } from "@/lib/sales";
+import { formatDue, type Delivery, type SaleItem } from "@/lib/sales";
 
 /** Satu baris data pembeli. Kosong ditandai "Kosong" (kuning); `warn` = kosong di sini kemungkinan kelalaian, jadi lebih mencolok. */
 function Row({ label, value, hint, warn }: { label: string; value: string; hint?: string; warn?: boolean }) {
@@ -37,6 +37,8 @@ type Props = {
   dp: number;
   paidNow: number;
   owedLater: number;
+  /** Jatuh tempo (YYYY-MM-DD) bila sisanya jadi piutang pelanggan bertempo; kosong bila tidak ada. */
+  dueDate: string;
   received: number;
   change: number;
   hasQr: boolean;
@@ -89,6 +91,7 @@ export function ConfirmSale(p: Props) {
             <p className="cf-total"><span>Total</span><b>{formatRp(p.total)}</b></p>
             {p.dp > 0 ? <p><span>DP sudah diterima</span><span>{formatRp(p.dp)}</span></p> : null}
             {p.owedLater > 0 ? <p className="cf-owe"><span>Jadi piutang</span><b>{formatRp(p.owedLater)}</b></p> : null}
+            {p.owedLater > 0 && p.dueDate ? <p className="cf-owe"><span>Jatuh tempo</span><b>{formatDue(p.dueDate)}</b></p> : null}
           </div>
 
           <div className="cf-pay">

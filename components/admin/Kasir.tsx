@@ -6,9 +6,9 @@ import { newOrderRef, parseOrderMessage } from "@/lib/cart";
 import { uploadSlip } from "@/lib/logoImage";
 import { orderSlipImage } from "@/lib/orderImage";
 import type { Order } from "@/lib/orders";
-import { customerDiscount, phoneKey, type Customer } from "@/lib/customers";
+import { customerDiscount, phoneKey, wibDate, type Customer } from "@/lib/customers";
 import { PAYMENTS } from "@/lib/payments";
-import { dayKey, goodsOf, LOW_STOCK, saleTotal, useSales, type Delivery, type SaleInput, type SaleItem } from "@/lib/sales";
+import { dayKey, formatDue, goodsOf, LOW_STOCK, saleTotal, useSales, type Delivery, type SaleInput, type SaleItem } from "@/lib/sales";
 import { ChartCard, Columns, Kpi } from "./Charts";
 import { useConfirm } from "./Confirm";
 import { ConfirmSale } from "./ConfirmSale";
@@ -126,8 +126,13 @@ export function Kasir({
   const net = subtotal - disc + ship;
   const dp = Math.min(orderDeposit, net);
   const dueNow = net - dp;
-  const paidNow = canCredit && paidText !== "" ? Math.min(num(paidText), dueNow) : dueNow;
+  // Pelanggan bertempo (TOP): tagihan otomatis jadi piutang (Dibayar 0) sampai jatuh tempo; semua akun kasir boleh, server menegakkannya.
+  const terms = customer?.termDays ?? 0;
+  const creditOk = canCredit || terms > 0;
+  const explicitPaid = creditOk && (paidText !== "" || terms > 0);
+  const paidNow = explicitPaid ? Math.min(num(paidText), dueNow) : dueNow;
   const owedLater = dueNow - paidNow;
+  const dueDate = owedLater > 0 && terms > 0 ? wibDate(terms) : "";
   const cash = pay === "Tunai" && paidNow > 0;
   const recv = num(received);
   const short = cash && recv > 0 && recv < paidNow;
@@ -174,7 +179,7 @@ export function Kasir({
         ["Pengambilan", delivery === "antar" ? "Antar" : "Ambil di toko"],
         ...(delivery === "antar" ? [["Alamat antar", address.trim()] as [string, string]] : []),
         ...items.map((i): [string, string] => [i.name, `${i.qty} pack`]),
-        "Belum ada pembayaran dan stok belum berkurang. Slip memakai harga eceran; potongan dan ongkir dihitung saat pesanan diproses di Kasir.",
+        `Belum ada pembayaran dan stok belum berkurang. Harga ${ws ? "grosir" : "eceran"}${customer && customerDiscount(subtotal, customer) > 0 ? " dan diskon pelanggan dipakai" : " dipakai"}; potongan manual dan ongkir dihitung saat pesanan diproses di Kasir.`,
       ],
       confirmLabel: "Buat slip",
     });
@@ -190,6 +195,9 @@ export function Kasir({
         address: delivery === "antar" ? address.trim() : "",
         note: note.trim(),
         items: items.map((i) => ({ slug: i.slug, qty: i.qty })),
+        // Server menghitung harga grosir dan diskon pelanggan sendiri, sama seperti transaksi.
+        ...(customerId !== null ? { customerId } : {}),
+        ...(wholesale ? { wholesale: true } : {}),
       });
       const blob = await orderSlipImage({ ...order, ref }, "baru").catch(() => null);
       const url = blob ? await uploadSlip("order", ref, blob) : null;
@@ -215,7 +223,7 @@ export function Kasir({
         ...(manual > 0 ? { discount: manual } : {}),
         ...(customerId !== null ? { customerId } : {}),
         ...(ship > 0 ? { shipping: ship } : {}),
-        ...(canCredit && paidText !== "" ? { paid: paidNow } : {}),
+        ...(explicitPaid ? { paid: paidNow } : {}),
         ...(cash && recv > 0 ? { received: recv } : {}),
         phone: phone.trim(),
         address: delivery === "antar" ? address.trim() : "",
@@ -257,7 +265,8 @@ export function Kasir({
     setOrderId(o.id);
     setOrderDeposit(o.deposit);
     setWholesale(false);
-    const match = matchCustomer(o.phone);
+    // Pesanan buatan staf membawa pelanggannya (harga slip = harga transaksi); pesanan website dicocokkan lewat nomor HP.
+    const match = o.customerId !== undefined && customers.some((c) => c.id === o.customerId) ? { id: o.customerId, warn: "" } : matchCustomer(o.phone);
     setCustomerId(match.id);
     setDiscount("");
     setPaidText("");
@@ -564,7 +573,7 @@ export function Kasir({
           </label>
         ) : null}
 
-        {canDiscount || canCredit ? (
+        {canDiscount || creditOk ? (
           <div className="adm-pay-row">
             {canDiscount ? (
               <label className="field">
@@ -572,14 +581,14 @@ export function Kasir({
                 <input value={discount} onChange={(e) => setDiscount(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="0" autoComplete="off" />
               </label>
             ) : null}
-            {canCredit ? (
+            {creditOk ? (
               <label className="field">
                 Dibayar (Rp)
                 <input
                   value={paidText}
                   onChange={(e) => setPaidText(e.target.value.replace(/\D/g, ""))}
                   inputMode="numeric"
-                  placeholder={String(dueNow)}
+                  placeholder={terms > 0 ? "0 = semua jadi piutang" : String(dueNow)}
                   autoComplete="off"
                 />
               </label>
@@ -653,6 +662,7 @@ export function Kasir({
           {owedLater > 0 ? (
             <p>
               <b>Piutang {formatRp(owedLater)}</b>
+              {dueDate ? ` · jatuh tempo ${formatDue(dueDate)} (TOP ${terms} hari)` : ""}
             </p>
           ) : null}
         </div>
@@ -688,6 +698,7 @@ export function Kasir({
           dp={dp}
           paidNow={paidNow}
           owedLater={owedLater}
+          dueDate={dueDate}
           received={recv}
           change={change}
           hasQr={Boolean(qrisSrc)}

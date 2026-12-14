@@ -17,6 +17,8 @@ export type OrderSlipSnapshot = {
   address: string;
   note: string;
   totalEst: number;
+  /** Diskon pelanggan yang sudah dikurangkan dari `totalEst` (pesanan staf); tanpa nilai = tidak ada. */
+  discount?: number;
   unpriced: number;
   items: OrderItem[];
 };
@@ -49,7 +51,12 @@ export function orderSlipImage(order: OrderSlipSnapshot, status: OrderStatus): P
       detail: [it.pack, it.price !== undefined ? formatRp(it.price) : "harga dikonfirmasi"].filter(Boolean).join(" · "),
       amount: it.price !== undefined ? formatRp(it.price * it.qty) : "-",
     })),
-    sums: allUnpriced ? [] : [{ label: "Subtotal", value: formatRp(order.totalEst) }],
+    sums: allUnpriced
+      ? []
+      : [
+          { label: "Subtotal", value: formatRp(order.totalEst + (order.discount ?? 0)) },
+          ...((order.discount ?? 0) > 0 ? [{ label: "Potongan", value: `−${formatRp(order.discount ?? 0)}` }] : []),
+        ],
     grand: { label: "Grand Total", value: allUnpriced ? "Dikonfirmasi admin" : formatRp(order.totalEst) },
     grandNote: order.unpriced
       ? allUnpriced

@@ -1,7 +1,7 @@
 import { contact } from "./brand";
 import { formatRp } from "@/data/products";
 import { renderInvoice, type Invoice } from "./invoiceCanvas";
-import { changeOf, goodsOf, owed, type Sale } from "./sales";
+import { changeOf, formatDue, goodsOf, owed, type Sale } from "./sales";
 
 const fmtDate = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 const waktu = (iso: string) => `${fmtDate.format(new Date(iso))} WIB`;
@@ -21,6 +21,7 @@ export function saleImage(sale: Sale): Promise<Blob> {
         ? [{ icon: "user" as const, label: "Pelanggan", value: sale.buyer || sale.phone, sub: sale.buyer && sale.phone ? sale.phone : undefined }]
         : []),
       ...(delivery ? [{ icon: "store" as const, label: "Pengambilan", value: delivery }] : []),
+      ...(!cancelled && left > 0 && sale.dueDate ? [{ icon: "calendar" as const, label: "Jatuh tempo", value: formatDue(sale.dueDate) }] : []),
     ],
     items: sale.items.map((i) => ({
       qty: i.qty,

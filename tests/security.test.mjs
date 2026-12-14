@@ -532,6 +532,92 @@ describe("struk: batas akses per akun dan penyimpanan", () => {
     assert.equal((await upload("order", ord.ref, { ip: nextIp() })).status, 403, "orang tanpa login bisa menempel slip di pesanan kasir");
   });
 
+  test("slip pesanan kasir memakai harga grosir dan diskon pelanggan; pesanan publik tetap eceran", async () => {
+    const kasir = (await login("kasiruji", "kopi-susu-tebu-77")).cookie;
+    const put = await call("/api/products/uji-grosir-slip", {
+      method: "PUT",
+      cookie: ownerCookie,
+      ip: nextIp(),
+      json: { isNew: true, product: { name: "Uji Grosir Slip", category: "sambosa", image: "/products/sambosa-ayam.jpg", summary: "", price: 10000, wholesalePrice: 8000, wholesaleMin: 5 } },
+    });
+    assert.equal(put.status, 200);
+    const phone = `0813${Math.floor(1e7 + Math.random() * 9e7)}`;
+    const cust = await call("/api/customers", { method: "POST", cookie: ownerCookie, ip: nextIp(), json: { name: "Toko Grosir Uji", phone, type: "grosir", discountPct: 10 } });
+    assert.equal(cust.status, 200);
+    const item = [{ slug: "uji-grosir-slip", qty: 10 }];
+
+    // Sebelum diperbaiki: slip selalu harga eceran (10 x 10.000), walau pelanggannya grosir.
+    const order = await call("/api/orders", { method: "POST", cookie: kasir, ip: nextIp(), json: orderBody({ items: item, customerId: cust.data.id }) });
+    assert.equal(order.status, 200);
+    assert.equal(order.data.order.items[0].price, 8000, "slip pelanggan grosir memakai harga eceran");
+    assert.equal(order.data.order.discount, 8000, "diskon pelanggan 10% dari 80.000");
+    assert.equal(order.data.order.totalEst, 72000);
+    assert.equal(order.data.order.customerId, cust.data.id);
+
+    // Jumlah di bawah minimum grosir tetap eceran (sama dengan transaksi).
+    const few = await call("/api/orders", { method: "POST", cookie: kasir, ip: nextIp(), json: orderBody({ items: [{ slug: "uji-grosir-slip", qty: 2 }], customerId: cust.data.id }) });
+    assert.equal(few.data.order.items[0].price, 10000);
+
+    // Akun kasir tanpa izin grosir tidak bisa meminta harga grosir untuk pembeli umum; pelanggan fiktif ditolak.
+    assert.equal((await call("/api/orders", { method: "POST", cookie: kasir, ip: nextIp(), json: orderBody({ items: item, wholesale: true }) })).status, 403);
+    assert.equal((await call("/api/orders", { method: "POST", cookie: kasir, ip: nextIp(), json: orderBody({ items: item, customerId: 999999 }) })).status, 400);
+
+    // Pembeli publik tidak bisa menyetel pelanggan/grosir sendiri.
+    const pub = await call("/api/orders", { method: "POST", ip: nextIp(), json: orderBody({ items: item, customerId: cust.data.id, wholesale: true }) });
+    assert.equal(pub.status, 200);
+    assert.equal(pub.data.order.items[0].price, 10000, "pembeli publik mendapat harga grosir");
+    assert.equal(pub.data.order.discount, 0);
+  });
+
+  test("pelanggan bertempo (TOP): kasir boleh piutang, jatuh tempo dihitung server, piutang tampil per pelanggan", async () => {
+    const kasir = (await login("kasiruji", "kopi-susu-tebu-77")).cookie;
+    const phone = (n) => `0814${Math.floor(1e7 + Math.random() * 9e7)}${n}`;
+    const top = await call("/api/customers", { method: "POST", cookie: ownerCookie, ip: nextIp(), json: { name: "Toko TOP Uji", phone: phone(1), termDays: 7 } });
+    assert.equal(top.status, 200);
+    const cash = await call("/api/customers", { method: "POST", cookie: ownerCookie, ip: nextIp(), json: { name: "Toko Tunai Uji", phone: phone(2) } });
+    const item = [{ slug: "sambosa-ayam", qty: 2 }];
+
+    // Mengatur tempo butuh izin piutang; nilai tidak masuk akal ditolak.
+    assert.equal((await call("/api/customers", { method: "POST", cookie: kasir, ip: nextIp(), json: { name: "Kasir Atur Tempo", phone: phone(3), termDays: 30 } })).status, 403);
+    for (const termDays of [-1, 91, 1.5, "7"]) {
+      assert.equal((await call("/api/customers", { method: "POST", cookie: ownerCookie, ip: nextIp(), json: { name: "Tempo Salah", phone: phone(4), termDays } })).status, 400, `tempo ${JSON.stringify(termDays)}`);
+    }
+
+    // Pelanggan tanpa tempo: kasir tetap tidak boleh bayar belakangan.
+    assert.equal((await call("/api/sales", { method: "POST", cookie: kasir, ip: nextIp(), json: { pay: "Tunai", paid: 0, customerId: cash.data.id, items: item } })).status, 403);
+    assert.equal((await call("/api/sales", { method: "POST", cookie: kasir, ip: nextIp(), json: { pay: "Tunai", paid: 0, items: item } })).status, 403);
+
+    // Pelanggan TOP 7 hari: boleh piutang; jatuh tempo = hari ini (WIB) + 7.
+    const sale = await call("/api/sales", { method: "POST", cookie: kasir, ip: nextIp(), json: { pay: "Tunai", paid: 0, customerId: top.data.id, items: item } });
+    assert.equal(sale.status, 200);
+    const due = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(new Date(Date.now() + 7 * 86_400_000));
+    assert.equal(sale.data.sale.paid, 0);
+    assert.equal(sale.data.sale.dueDate, due);
+
+    // Dibayar penuh = tidak ada jatuh tempo.
+    const paid = await call("/api/sales", { method: "POST", cookie: kasir, ip: nextIp(), json: { pay: "Tunai", customerId: top.data.id, items: item } });
+    assert.equal(paid.data.sale.dueDate, "");
+
+    // Kolom piutang per pelanggan (pemilik): belum lewat tempo -> overdue 0; setelah jatuh tempo lewat -> terhitung.
+    const row = async () => (await call("/api/customers", { cookie: ownerCookie, ip: nextIp() })).data.customers.find((c) => c.id === top.data.id);
+    assert.equal((await row()).termDays, 7);
+    assert.equal((await row()).owed, sale.data.sale.total);
+    assert.equal((await row()).overdue, 0);
+    const { createClient } = await import("@libsql/client");
+    const db = createClient({ url: `file:${DB_FILE}` });
+    await db.execute({ sql: "UPDATE sales SET due_date = '2020-01-01' WHERE id = ?", args: [sale.data.sale.id] });
+    assert.equal((await row()).overdue, sale.data.sale.total, "piutang lewat tempo tidak terhitung");
+
+    // Dilunasi: piutang pelanggan kembali 0.
+    const pay = await call(`/api/sales/${sale.data.sale.id}/payments`, { method: "POST", cookie: ownerCookie, ip: nextIp(), json: { amount: sale.data.sale.total, method: "Tunai" } });
+    assert.equal(pay.status, 200);
+    assert.equal((await row()).owed, 0);
+    assert.equal((await row()).overdue, 0);
+    // Kasir tidak melihat angka piutang pelanggan (hanya akun yang boleh melihat semua penjualan).
+    const asKasir = (await call("/api/customers", { cookie: kasir, ip: nextIp() })).data.customers.find((c) => c.id === top.data.id);
+    assert.equal(asKasir.owed, 0);
+  });
+
   test("penyimpanan struk pesanan publik dibatasi; kuitansi staf dan pemesanan tidak ikut terhenti", async () => {
     const { createClient } = await import("@libsql/client");
     const db = createClient({ url: `file:${DB_FILE}` });

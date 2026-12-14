@@ -175,6 +175,10 @@ const columns: [table: string, column: string, ddl: string][] = [
   ["sales", "order_id", "TEXT"],
   ["sale_items", "cost", "INTEGER"], // modal per pack saat transaksi; null = belum diisi
   ["sales", "customer_id", "INTEGER"], // pelanggan terdaftar yang dipilih di kasir; null = pembeli umum
+  ["orders", "customer_id", "INTEGER"], // pelanggan terdaftar yang dipilih staf saat membuat slip pesanan (harga grosir/diskon miliknya)
+  ["orders", "discount", "INTEGER NOT NULL DEFAULT 0"], // diskon pelanggan (Rp) yang sudah dikurangkan dari `total_est`
+  ["customers", "terms_days", "INTEGER NOT NULL DEFAULT 0"], // tempo bayar (TOP) dalam hari; 0 = bayar langsung
+  ["sales", "due_date", "TEXT NOT NULL DEFAULT ''"], // jatuh tempo (YYYY-MM-DD WIB) bila ada sisa tagihan pelanggan bertempo; kosong = tanpa tempo
   ["sales", "shipping", "INTEGER NOT NULL DEFAULT 0"], // ongkir (Rp) yang ditagihkan; sudah termasuk di `total`
   ["customers", "phone_key", "TEXT NOT NULL DEFAULT ''"], // nomor HP dinormalkan (62…); kosong bila nomor tidak ada/terlalu pendek
 ];

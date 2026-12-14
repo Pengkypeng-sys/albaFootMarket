@@ -1,5 +1,6 @@
 "use client";
 
+import { wibDate } from "@/lib/customers";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
 import { useCatalog } from "./catalog";
@@ -21,6 +22,8 @@ export type Sale = {
   discount: number;
   /** Ongkir yang sudah termasuk di `total`; 0 bila tidak ada. */
   shipping: number;
+  /** Jatuh tempo (YYYY-MM-DD WIB) untuk sisa tagihan pelanggan bertempo; kosong = tanpa tempo. */
+  dueDate: string;
   /** Total uang masuk dari semua pembayaran. */
   paid: number;
   /** Uang tunai yang diterima saat transaksi (untuk kembalian); 0 bila bukan tunai. */
@@ -70,6 +73,10 @@ export type StockLogEntry = {
 
 /** Sisa tagihan yang belum dibayar; transaksi batal tidak punya tagihan. */
 export const owed = (s: Sale) => (s.status === "ok" ? Math.max(0, s.total - s.paid) : 0);
+/** Tagihan yang sudah lewat jatuh tempo (WIB) dan masih ada sisanya. */
+export const overdue = (s: Sale) => owed(s) > 0 && s.dueDate !== "" && s.dueDate < wibDate();
+/** "21 Des 2026" dari tanggal YYYY-MM-DD. */
+export const formatDue = (d: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" }).format(new Date(`${d}T12:00:00+07:00`));
 /** Nilai barang setelah potongan, tanpa ongkir: dasar omzet dan laba. Ongkir diteruskan ke kurir, jadi dilaporkan terpisah. */
 export const goodsOf = (s: Sale) => s.total - s.shipping;
 /** Kembalian dari pembayaran tunai saat transaksi (DP sebelumnya tidak ikut dihitung). */

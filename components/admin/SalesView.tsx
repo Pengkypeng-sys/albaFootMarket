@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { formatRp } from "@/data/products";
 import { contact } from "@/lib/brand";
 import { PAYMENTS } from "@/lib/payments";
-import { costOf, dayKey, goodsOf, owed, type Sale } from "@/lib/sales";
+import { costOf, dayKey, formatDue, goodsOf, overdue, owed, type Sale } from "@/lib/sales";
 import { AreaChart, ChartCard, DonutLegend, HBars, Kpi, shortRp, type AreaPoint } from "./Charts";
 import { useConfirm } from "./Confirm";
 import { formatWaktu } from "./Receipt";
@@ -488,11 +488,13 @@ export function SalesView({
                         <strong>{s.id}</strong>
                         {s.status === "batal" ? <em className="adm-tag">Batal</em> : null}
                         {left > 0 ? <em className="adm-tag">Piutang</em> : null}
+                        {overdue(s) ? <em className="adm-tag" style={{ background: "#fde4e2", color: "#a30500" }}>Lewat tempo</em> : null}
                         <small>
                           {formatWaktu(s.at)}
                           {s.buyer ? ` · ${s.buyer}` : ""} · {s.pay === "Piutang" && left === 0 ? "Piutang lunas" : s.pay}
                           {s.discount > 0 ? ` · potongan ${money(s.discount)}` : ""}
                           {s.shipping > 0 ? ` · ongkir ${money(s.shipping)}` : ""}
+                          {left > 0 && s.dueDate ? ` · jatuh tempo ${formatDue(s.dueDate)}` : ""}
                           {s.by ? ` · ${s.by}` : ""}
                         </small>
                       </span>

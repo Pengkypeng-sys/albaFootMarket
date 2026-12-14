@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Ubah pelanggan. Mengubah jenis butuh izin grosir; mengubah diskon butuh izin diskon. Satu nomor HP satu pelanggan. */
+/** Ubah pelanggan. Mengubah jenis butuh izin grosir; mengubah diskon butuh izin diskon; mengubah tempo bayar butuh izin piutang. Satu nomor HP satu pelanggan. */
 export async function PUT(req: Request, { params }: Ctx) {
   const user = await guard(req, "customers");
   if (user instanceof Response) return user;
@@ -18,20 +18,22 @@ export async function PUT(req: Request, { params }: Ctx) {
   if (f.error !== undefined) return fail(400, f.error);
 
   const db = await getDb();
-  const cur = (await db.execute({ sql: "SELECT type, discount_pct FROM customers WHERE id = ?", args: [id] })).rows[0];
+  const cur = (await db.execute({ sql: "SELECT type, discount_pct, terms_days FROM customers WHERE id = ?", args: [id] })).rows[0];
   if (!cur) return fail(404, "Pelanggan tidak ditemukan.");
   const type = f.type ?? String(cur.type);
   const pct = f.discountPct ?? Number(cur.discount_pct);
+  const terms = f.termDays ?? Number(cur.terms_days);
   if (type !== cur.type && !can(user.role, "wholesale")) return fail(403, "Akun ini tidak boleh mengubah jenis pelanggan.");
   if (pct !== Number(cur.discount_pct) && !can(user.role, "discount")) return fail(403, "Akun ini tidak boleh mengubah diskon pelanggan.");
+  if (terms !== Number(cur.terms_days) && !can(user.role, "credit")) return fail(403, "Akun ini tidak boleh mengubah tempo bayar pelanggan.");
   const owner = await phoneOwner(db, f.phone, id);
   if (owner) return fail(409, `Nomor HP ini sudah terdaftar atas nama ${owner}.`);
 
   await db.execute({
-    sql: "UPDATE customers SET name = ?, phone = ?, address = ?, type = ?, discount_pct = ?, note = ?, phone_key = ? WHERE id = ?",
-    args: [f.name, f.phone, f.address, type, pct, f.note, customerPhoneKey(f.phone), id],
+    sql: "UPDATE customers SET name = ?, phone = ?, address = ?, type = ?, discount_pct = ?, note = ?, phone_key = ?, terms_days = ? WHERE id = ?",
+    args: [f.name, f.phone, f.address, type, pct, f.note, customerPhoneKey(f.phone), terms, id],
   });
-  await logActivity(user, "customer_save", `${f.name} · ${type}${pct ? ` · diskon ${pct}%` : ""}`);
+  await logActivity(user, "customer_save", `${f.name} · ${type}${pct ? ` · diskon ${pct}%` : ""}${terms ? ` · tempo ${terms} hari` : ""}`);
   return ok();
 }
 

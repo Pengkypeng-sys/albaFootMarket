@@ -32,8 +32,12 @@ export type Order = {
   pickupDate: string;
   /** Uang muka (DP) yang sudah diterima, Rp. */
   deposit: number;
-  /** Perkiraan total dari harga eceran; item tanpa harga tidak dihitung. */
+  /** Perkiraan total setelah `discount`; item tanpa harga tidak dihitung. Harga eceran, kecuali pesanan staf untuk pelanggan grosir. */
   totalEst: number;
+  /** Diskon pelanggan (Rp) yang sudah dikurangkan dari `totalEst`; 0 untuk pesanan website. */
+  discount: number;
+  /** Pelanggan terdaftar yang dipilih staf; kosong untuk pesanan website. */
+  customerId?: number;
   /** Jumlah item yang harganya belum ada. */
   unpriced: number;
   saleId?: string;

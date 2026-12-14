@@ -1,4 +1,5 @@
-import type { Product } from "@/data/products";
+import { unitPrice, type Product } from "@/data/products";
+import { customerDiscount } from "@/lib/customers";
 import { can } from "@/lib/roles";
 import { clientIp, currentUser, fail, guard, ok, readJson, sameOrigin } from "@/lib/server/auth";
 import { logActivity } from "@/lib/server/activity";
@@ -31,7 +32,8 @@ const line = (v: unknown, max: number) => text(v, max).replace(/\s+/g, " ");
 /**
  * Catat pesanan. Publik: dipanggil keranjang saat pembeli menekan kirim ke WhatsApp (harga dari katalog server, bukan
  * dari browser; dibatasi per IP lewat database). Akun staf dengan izin pesanan melewati pembatasan dan ditandai `staff`.
- * Body: `{ ref?, name, phone?, mode: "antar"|"ambil", address?, note?, items: [{ slug, qty }], pickupDate?, deposit? }`.
+ * Body: `{ ref?, name, phone?, mode: "antar"|"ambil", address?, note?, items: [{ slug, qty }], pickupDate?, deposit?, customerId?, wholesale? }`.
+ * `customerId` dan `wholesale` hanya dipakai akun staf: harga grosir dan diskon pelanggan dihitung server seperti di `POST /api/sales`.
  */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return fail(403, "Asal permintaan tidak valid.");
@@ -67,6 +69,9 @@ export async function POST(req: Request) {
   if (ref && !/^[A-Z0-9]{6,12}$/.test(ref)) return fail(400, "Kode pesanan tidak valid.");
   const pickupDate = isStaff ? text(body.pickupDate, 10) : "";
   if (pickupDate && !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate)) return fail(400, "Tanggal tidak valid.");
+  const customerId = isStaff && typeof body.customerId === "number" && Number.isInteger(body.customerId) ? body.customerId : undefined;
+  const wholesale = isStaff && body.wholesale === true;
+  if (wholesale && !can(staff!.role, "wholesale")) return fail(403, "Akun ini tidak boleh memakai harga grosir.");
   const deposit = isStaff && typeof body.deposit === "number" && Number.isInteger(body.deposit) && body.deposit >= 0 ? body.deposit : 0;
 
   if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 50) return fail(400, "Daftar barang kosong atau terlalu panjang.");
@@ -104,9 +109,20 @@ export async function POST(req: Request) {
       }
     }
 
+    let customer: { type: string; discountPct: number } | undefined;
+    if (customerId !== undefined) {
+      const c = (await tx.execute({ sql: "SELECT type, discount_pct FROM customers WHERE id = ?", args: [customerId] })).rows[0];
+      if (!c) {
+        await tx.rollback();
+        return fail(400, "Pelanggan tidak ditemukan.");
+      }
+      customer = { type: String(c.type), discountPct: Number(c.discount_pct) };
+    }
+    // Sama dengan penjualan: pelanggan grosir selalu dapat harga grosir, walau akun stafnya tidak punya izin grosir.
+    const useWholesale = wholesale || customer?.type === "grosir";
     const lines: { slug: string; name: string; pack: string | null; qty: number; price: number | null }[] = [];
     let preorder = false;
-    let totalEst = 0;
+    let subtotal = 0;
     for (const [slug, qty] of Object.entries(qtyBySlug)) {
       const p = (await tx.execute({ sql: "SELECT data FROM products WHERE slug = ?", args: [slug] })).rows[0];
       if (!p) {
@@ -115,17 +131,20 @@ export async function POST(req: Request) {
       }
       const product: Product = JSON.parse(String(p.data));
       if (product.preorder) preorder = true;
-      if (product.price) totalEst += product.price * qty;
-      lines.push({ slug, name: product.name, pack: product.pack ?? null, qty, price: product.price ?? null });
+      const price = product.price ? unitPrice(product, qty, useWholesale) : null;
+      if (price) subtotal += price * qty;
+      lines.push({ slug, name: product.name, pack: product.pack ?? null, qty, price });
     }
+    const discount = customerDiscount(subtotal, customer ? { discountPct: customer.discountPct } : undefined);
+    const totalEst = subtotal - discount;
 
     const now = new Date();
     const at = now.toISOString();
     const id = await nextDailyId(tx, "orders", `PSN-${wibDay(now)}-`);
     await tx.execute({
-      sql: `INSERT INTO orders (id, ref, at, name, phone, delivery, address, note, status, preorder, pickup_date, deposit, total_est, source, ip_hash, updated_at, updated_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'baru', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [id, ref || null, at, name, phone, mode, mode === "antar" ? address : "", note, preorder ? 1 : 0, pickupDate, deposit, totalEst, isStaff ? "staff" : "web", hashed, at, isStaff ? staff!.name : ""],
+      sql: `INSERT INTO orders (id, ref, at, name, phone, delivery, address, note, status, preorder, pickup_date, deposit, total_est, source, ip_hash, updated_at, updated_by, customer_id, discount)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'baru', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [id, ref || null, at, name, phone, mode, mode === "antar" ? address : "", note, preorder ? 1 : 0, pickupDate, deposit, totalEst, isStaff ? "staff" : "web", hashed, at, isStaff ? staff!.name : "", customerId ?? null, discount],
     });
     for (const [idx, l] of lines.entries()) {
       await tx.execute({

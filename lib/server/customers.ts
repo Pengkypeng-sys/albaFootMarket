@@ -11,8 +11,8 @@ export function customerPhoneKey(phone: string) {
 }
 
 /**
- * Baca body pelanggan. `type` dan `discountPct` kosong bila tidak dikirim; pemanggil yang memeriksa izinnya
- * (grosir butuh izin grosir, diskon butuh izin diskon). Mengembalikan `{ error }` bila tidak valid.
+ * Baca body pelanggan. `type`, `discountPct`, dan `termDays` kosong bila tidak dikirim; pemanggil yang memeriksa izinnya
+ * (grosir butuh izin grosir, diskon butuh izin diskon, tempo bayar butuh izin piutang). Mengembalikan `{ error }` bila tidak valid.
  */
 export function readCustomer(body: Record<string, unknown> | null) {
   const name = text(body?.name, 120);
@@ -23,6 +23,8 @@ export function readCustomer(body: Record<string, unknown> | null) {
   if (t !== undefined && t !== "umum" && t !== "grosir") return { error: "Jenis pelanggan tidak valid." };
   const p = body?.discountPct;
   if (p !== undefined && !(typeof p === "number" && Number.isInteger(p) && p >= 0 && p <= 100)) return { error: "Diskon harus bilangan bulat 0–100." };
+  const d = body?.termDays;
+  if (d !== undefined && !(typeof d === "number" && Number.isInteger(d) && d >= 0 && d <= 90)) return { error: "Tempo bayar harus bilangan bulat 0–90 hari." };
   return {
     name,
     phone,
@@ -30,6 +32,7 @@ export function readCustomer(body: Record<string, unknown> | null) {
     note: text(body?.note, 300),
     type: t as CustomerType | undefined,
     discountPct: p as number | undefined,
+    termDays: d as number | undefined,
   };
 }
 
