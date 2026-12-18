@@ -8,6 +8,7 @@ export type Perm =
   | "kasir" // catat transaksi
   | "wholesale" // jual dengan harga grosir
   | "discount" // beri potongan harga di kasir
+  | "price" // ketik harga satuan manual di kasir dan slip pesanan (negosiasi B2B)
   | "credit" // jual dengan bayar sebagian/belakangan (piutang)
   | "orders" // kelola pesanan masuk dari website
   | "customers" // lihat dan catat data pelanggan (jenis grosir dan diskon pelanggan hanya bila punya izin grosir/diskon)
@@ -28,7 +29,7 @@ export const roleLabels: Record<Role, string> = {
 export const roles = Object.keys(roleLabels) as Role[];
 
 const grants: Record<Role, readonly Perm[]> = {
-  owner: ["products", "stock", "kasir", "wholesale", "discount", "credit", "orders", "customers", "costs", "sales_all", "sales_cancel", "activity", "users"],
+  owner: ["products", "stock", "kasir", "wholesale", "discount", "price", "credit", "orders", "customers", "costs", "sales_all", "sales_cancel", "activity", "users"],
   kasir: ["kasir", "orders", "customers"],
   kanvasing: ["kasir", "wholesale", "credit", "orders", "customers"],
   produksi: ["stock"],

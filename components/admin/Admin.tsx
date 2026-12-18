@@ -249,6 +249,7 @@ export function Admin() {
                 if (s.orderId) await ordersApi.reload();
               }}
               canWholesale={Boolean(role && can(role, "wholesale"))}
+              canPrice={Boolean(role && can(role, "price"))}
               canDiscount={Boolean(role && can(role, "discount"))}
               canCredit={Boolean(role && can(role, "credit"))}
               customers={customers}

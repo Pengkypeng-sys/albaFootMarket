@@ -176,7 +176,7 @@ export async function POST(req: Request) {
       // Harga manual (grosir/B2B negosiasi): hanya akun berizin grosir, dan dicatat di Aktivitas bila beda dari harga katalog.
       const catalogPrice = unitPrice(product, qty, useWholesale);
       const manual = manualBySlug[slug];
-      if (manual !== undefined && manual !== catalogPrice && !can(user.role, "wholesale")) throw new SaleError(403, "Akun ini tidak boleh mengubah harga satuan.");
+      if (manual !== undefined && manual !== catalogPrice && !can(user.role, "price")) throw new SaleError(403, "Akun ini tidak boleh mengubah harga satuan.");
       const price = manual ?? catalogPrice;
       if (price !== catalogPrice) overrides.push(`${product.name} ${formatRp(catalogPrice)}→${formatRp(price)}`);
       items.push({

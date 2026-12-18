@@ -139,7 +139,7 @@ export async function POST(req: Request) {
       if (product.preorder) preorder = true;
       const catalogPrice = product.price ? unitPrice(product, qty, useWholesale) : null;
       const manual = manualBySlug[slug];
-      if (manual !== undefined && manual !== catalogPrice && !can(staff!.role, "wholesale")) {
+      if (manual !== undefined && manual !== catalogPrice && !can(staff!.role, "price")) {
         await tx.rollback();
         return fail(403, "Akun ini tidak boleh mengubah harga satuan.");
       }

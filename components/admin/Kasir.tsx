@@ -28,6 +28,7 @@ export function Kasir({
   onSave,
   onCreateOrder,
   canWholesale,
+  canPrice,
   canDiscount,
   canCredit,
   customers,
@@ -40,6 +41,8 @@ export function Kasir({
   /** Mencatat pesanan belum bayar (slip pesanan); mengembalikan pesanan dari server. */
   onCreateOrder: (body: Record<string, unknown>) => Promise<Order>;
   canWholesale: boolean;
+  /** Boleh mengetik harga satuan manual (izin `price`, Pemilik). */
+  canPrice: boolean;
   canDiscount: boolean;
   canCredit: boolean;
   customers: Customer[];
@@ -116,7 +119,7 @@ export function Kasir({
     .filter((p) => qty[p.slug] > 0)
     .map((p) => {
       const auto = unitPrice(p, qty[p.slug], ws);
-      const typed = canWholesale ? Math.min(num(prices[p.slug] ?? ""), 100_000_000) : 0;
+      const typed = canPrice ? Math.min(num(prices[p.slug] ?? ""), 100_000_000) : 0;
       return { slug: p.slug, name: p.name, pack: p.pack, qty: qty[p.slug], price: typed > 0 ? typed : auto, ...(typed > 0 && typed !== auto ? { manual: true } : {}) };
     });
   const subtotal = saleTotal(items);
@@ -283,7 +286,7 @@ export function Kasir({
         const p = priced.find((x) => x.slug === l.slug);
         const q = next[l.slug];
         if (!p || !q || l.price === undefined || l.price === unitPrice(p, q, wsOrder)) continue;
-        if (canWholesale) carried[l.slug] = String(l.price);
+        if (canPrice) carried[l.slug] = String(l.price);
         else skipped.push(`${l.name} (harga slip ${formatRp(l.price)} diatur Pemilik; total di Kasir bisa berbeda)`);
       }
     }
@@ -484,7 +487,7 @@ export function Kasir({
                   {i.pack ? ` (${i.pack})` : ""}
                 </span>
                 <span style={{ whiteSpace: "nowrap" }}>
-                  {canWholesale ? (
+                  {canPrice ? (
                     <input
                       aria-label={`Harga satuan ${i.name} (Rp)`}
                       title={i.manual ? "Harga manual; kosongkan untuk kembali ke harga otomatis" : "Ketik harga satuan untuk harga grosir/B2B manual"}

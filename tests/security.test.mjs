@@ -325,7 +325,7 @@ describe("masukan jahat", () => {
       const r = await call("/api/sales", { method: "POST", json: { pay: "Tunai", items: [{ slug, qty: 1 }] }, cookie: ownerCookie, ip: nextIp() });
       assert.equal(r.status, 400, `${slug} -> ${r.status}`);
     }
-    // Akun tanpa izin grosir tidak bisa menentukan harga sendiri (pemilik dan kanvasing boleh; lihat tes harga manual).
+    // Akun tanpa izin harga tidak bisa menentukan harga sendiri (hanya pemilik boleh; lihat tes harga manual).
     const kasir = (await login("kasiruji", "kopi-susu-tebu-77")).cookie;
     const sale = await call("/api/sales", { method: "POST", json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1, price: 1 }] }, cookie: kasir, ip: nextIp() });
     assert.equal(sale.status, 403, "harga dari klien dipakai");
@@ -577,6 +577,12 @@ describe("struk: batas akses per akun dan penyimpanan", () => {
     // Kasir biasa: harga manual yang berbeda ditolak (sebelumnya harga dari klien diabaikan diam-diam; sekarang ditolak tegas).
     const k = await call("/api/sales", { method: "POST", cookie: kasir, ip: nextIp(), json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1, price: 1 }] } });
     assert.equal(k.status, 403, "kasir bisa mengubah harga satuan");
+    // Kanvasing punya izin grosir, tetapi harga manual hanya untuk pemilik.
+    const mk = await call("/api/users", { method: "POST", json: { name: "Kanvas Uji", username: "kanvasuji", role: "kanvasing", password: "teh-manis-gula-88" }, cookie: ownerCookie, ip: nextIp() });
+    assert.equal(mk.status, 200);
+    const kanvas = (await login("kanvasuji", "teh-manis-gula-88")).cookie;
+    assert.equal((await call("/api/sales", { method: "POST", cookie: kanvas, ip: nextIp(), json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1, price: 1 }] } })).status, 403, "kanvasing bisa mengubah harga satuan");
+    assert.equal((await call("/api/orders", { method: "POST", cookie: kanvas, ip: nextIp(), json: orderBody({ items: [{ slug: "sambosa-ayam", qty: 1, price: 1 }] }) })).status, 403);
     // Harga yang sama dengan katalog tidak butuh izin.
     assert.equal((await call("/api/sales", { method: "POST", cookie: kasir, ip: nextIp(), json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1, price: catalog }] } })).status, 200);
 
