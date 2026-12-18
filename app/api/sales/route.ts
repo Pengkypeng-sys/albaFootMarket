@@ -5,6 +5,7 @@ import { customerDiscount, wibDate, type Customer } from "@/lib/customers";
 import { can } from "@/lib/roles";
 import { fail, guard, ok, readJson } from "@/lib/server/auth";
 import { getDb } from "@/lib/server/db";
+import { readManualPrice } from "@/lib/server/pricing";
 import { logStock, setStock, stockNow } from "@/lib/server/stock";
 import { nextDailyId, wibDay } from "@/lib/server/ids";
 import { logActivity } from "@/lib/server/activity";
@@ -110,6 +111,7 @@ export async function POST(req: Request) {
 
   // Tanpa prototipe: slug "__proto__" atau "constructor" dari klien tidak boleh mengubah/meniru properti bawaan objek.
   const qtyBySlug: Record<string, number> = Object.create(null);
+  const manualBySlug: Record<string, number> = Object.create(null);
   for (const it of body.items) {
     const line: Record<string, unknown> = it && typeof it === "object" ? it : {};
     const { slug, qty } = line;
@@ -117,6 +119,9 @@ export async function POST(req: Request) {
       return fail(400, "Jumlah barang tidak valid.");
     }
     qtyBySlug[slug] = (qtyBySlug[slug] ?? 0) + qty;
+    const manual = readManualPrice(line.price);
+    if (manual === null) return fail(400, "Harga satuan tidak valid.");
+    if (manual !== undefined) manualBySlug[slug] = manual;
   }
 
   const buyer = text(body.buyer, 120);
@@ -157,6 +162,7 @@ export async function POST(req: Request) {
     // Pelanggan grosir selalu dapat harga grosir, walau akun kasirnya tidak punya izin grosir.
     const useWholesale = wholesale || customer?.type === "grosir";
     const items: SaleItem[] = [];
+    const overrides: string[] = [];
     const nextStock: { slug: string; before: number; after: number }[] = [];
     for (const [slug, qty] of Object.entries(qtyBySlug)) {
       const p = (await tx.execute({ sql: "SELECT data FROM products WHERE slug = ?", args: [slug] })).rows[0];
@@ -167,12 +173,18 @@ export async function POST(req: Request) {
       // Stok belum diatur pemilik = tidak dilacak: boleh dijual tanpa batas dan tanpa mencatat stok.
       if (!product.preorder && available !== undefined && qty > available) throw new SaleError(409, `Stok "${product.name}" tinggal ${available}.`);
       const cost = (await tx.execute({ sql: "SELECT cost FROM product_costs WHERE slug = ?", args: [slug] })).rows[0];
+      // Harga manual (grosir/B2B negosiasi): hanya akun berizin grosir, dan dicatat di Aktivitas bila beda dari harga katalog.
+      const catalogPrice = unitPrice(product, qty, useWholesale);
+      const manual = manualBySlug[slug];
+      if (manual !== undefined && manual !== catalogPrice && !can(user.role, "wholesale")) throw new SaleError(403, "Akun ini tidak boleh mengubah harga satuan.");
+      const price = manual ?? catalogPrice;
+      if (price !== catalogPrice) overrides.push(`${product.name} ${formatRp(catalogPrice)}→${formatRp(price)}`);
       items.push({
         slug,
         name: product.name,
         ...(product.pack ? { pack: product.pack } : {}),
         qty,
-        price: unitPrice(product, qty, useWholesale),
+        price,
         ...(cost ? { cost: Number(cost.cost) } : {}),
       });
       if (available !== undefined) nextStock.push({ slug, before: available, after: Math.max(0, available - qty) });
@@ -244,7 +256,7 @@ export async function POST(req: Request) {
     await logActivity(
       user,
       "sale",
-      `${id} · ${formatRp(total)} · ${pay}${buyer ? ` · ${buyer}` : ""}${discount > 0 ? ` · potongan ${formatRp(discount)}` : ""}${shipping > 0 ? ` · ongkir ${formatRp(shipping)}` : ""}${paid < total ? " · piutang" : ""}`,
+      `${id} · ${formatRp(total)} · ${pay}${buyer ? ` · ${buyer}` : ""}${discount > 0 ? ` · potongan ${formatRp(discount)}` : ""}${shipping > 0 ? ` · ongkir ${formatRp(shipping)}` : ""}${paid < total ? " · piutang" : ""}${overrides.length ? ` · harga manual: ${overrides.join(", ")}` : ""}`,
     );
 
     const withCost = can(user.role, "costs");

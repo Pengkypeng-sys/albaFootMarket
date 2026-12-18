@@ -7,6 +7,7 @@ import { ensureCustomer } from "@/lib/server/customers";
 import { ipHash, isBanned, reportThreat } from "@/lib/server/security";
 import { HONEYPOT_FIELD } from "@/lib/orders";
 import { getDb } from "@/lib/server/db";
+import { readManualPrice } from "@/lib/server/pricing";
 import { nextDailyId, wibDay } from "@/lib/server/ids";
 import { loadOrders } from "@/lib/server/orders";
 
@@ -77,12 +78,17 @@ export async function POST(req: Request) {
   if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 50) return fail(400, "Daftar barang kosong atau terlalu panjang.");
   // Tanpa prototipe: slug "__proto__" atau "constructor" dari klien tidak boleh mengubah/meniru properti bawaan objek.
   const qtyBySlug: Record<string, number> = Object.create(null);
+  const manualBySlug: Record<string, number> = Object.create(null);
   for (const it of body.items) {
     const line: Record<string, unknown> = it && typeof it === "object" ? it : {};
     if (typeof line.slug !== "string" || typeof line.qty !== "number" || !Number.isInteger(line.qty) || line.qty < 1 || line.qty > 999) {
       return fail(400, "Jumlah barang tidak valid.");
     }
     qtyBySlug[line.slug] = (qtyBySlug[line.slug] ?? 0) + line.qty;
+    // Harga manual hanya dari staf berizin grosir (slip B2B); pembeli publik tidak bisa menyetelnya.
+    const manual = isStaff ? readManualPrice(line.price) : undefined;
+    if (manual === null) return fail(400, "Harga satuan tidak valid.");
+    if (manual !== undefined) manualBySlug[line.slug] = manual;
   }
 
   const ip = clientIp(req);
@@ -131,7 +137,13 @@ export async function POST(req: Request) {
       }
       const product: Product = JSON.parse(String(p.data));
       if (product.preorder) preorder = true;
-      const price = product.price ? unitPrice(product, qty, useWholesale) : null;
+      const catalogPrice = product.price ? unitPrice(product, qty, useWholesale) : null;
+      const manual = manualBySlug[slug];
+      if (manual !== undefined && manual !== catalogPrice && !can(staff!.role, "wholesale")) {
+        await tx.rollback();
+        return fail(403, "Akun ini tidak boleh mengubah harga satuan.");
+      }
+      const price = manual ?? catalogPrice;
       if (price) subtotal += price * qty;
       lines.push({ slug, name: product.name, pack: product.pack ?? null, qty, price });
     }

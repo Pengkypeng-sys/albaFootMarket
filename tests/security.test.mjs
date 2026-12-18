@@ -325,9 +325,10 @@ describe("masukan jahat", () => {
       const r = await call("/api/sales", { method: "POST", json: { pay: "Tunai", items: [{ slug, qty: 1 }] }, cookie: ownerCookie, ip: nextIp() });
       assert.equal(r.status, 400, `${slug} -> ${r.status}`);
     }
-    const sale = await call("/api/sales", { method: "POST", json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1, price: 1 }] }, cookie: ownerCookie, ip: nextIp() });
-    assert.equal(sale.status, 200);
-    assert.ok(sale.data.sale.items[0].price > 1000, "harga dari klien dipakai");
+    // Akun tanpa izin grosir tidak bisa menentukan harga sendiri (pemilik dan kanvasing boleh; lihat tes harga manual).
+    const kasir = (await login("kasiruji", "kopi-susu-tebu-77")).cookie;
+    const sale = await call("/api/sales", { method: "POST", json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1, price: 1 }] }, cookie: kasir, ip: nextIp() });
+    assert.equal(sale.status, 403, "harga dari klien dipakai");
   });
 
   test("jumlah dan potongan tidak masuk akal ditolak", async () => {
@@ -567,6 +568,41 @@ describe("struk: batas akses per akun dan penyimpanan", () => {
     assert.equal(pub.status, 200);
     assert.equal(pub.data.order.items[0].price, 10000, "pembeli publik mendapat harga grosir");
     assert.equal(pub.data.order.discount, 0);
+  });
+
+  test("harga satuan manual: hanya akun berizin grosir, tervalidasi, tercatat; kasir biasa dan pembeli publik ditolak", async () => {
+    const kasir = (await login("kasiruji", "kopi-susu-tebu-77")).cookie;
+    const catalog = (await call("/api/sales", { method: "POST", cookie: ownerCookie, ip: nextIp(), json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1 }] } })).data.sale.items[0].price;
+
+    // Kasir biasa: harga manual yang berbeda ditolak (sebelumnya harga dari klien diabaikan diam-diam; sekarang ditolak tegas).
+    const k = await call("/api/sales", { method: "POST", cookie: kasir, ip: nextIp(), json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1, price: 1 }] } });
+    assert.equal(k.status, 403, "kasir bisa mengubah harga satuan");
+    // Harga yang sama dengan katalog tidak butuh izin.
+    assert.equal((await call("/api/sales", { method: "POST", cookie: kasir, ip: nextIp(), json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1, price: catalog }] } })).status, 200);
+
+    // Pemilik: harga manual dipakai server, total ikut, dan tercatat di Aktivitas.
+    const o = await call("/api/sales", { method: "POST", cookie: ownerCookie, ip: nextIp(), json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 3, price: 12345 }] } });
+    assert.equal(o.status, 200);
+    assert.equal(o.data.sale.items[0].price, 12345);
+    assert.equal(o.data.sale.total, 3 * 12345);
+    const act = (await call("/api/activity", { cookie: ownerCookie, ip: nextIp() })).text;
+    assert.match(act, /harga manual/);
+
+    // Nilai tidak masuk akal ditolak.
+    for (const price of [0, -5, 1.5, "100", 100_000_001]) {
+      const r = await call("/api/sales", { method: "POST", cookie: ownerCookie, ip: nextIp(), json: { pay: "Tunai", items: [{ slug: "sambosa-ayam", qty: 1, price }] } });
+      assert.equal(r.status, 400, `harga ${JSON.stringify(price)}`);
+    }
+
+    // Slip pesanan: sama. Pembeli publik tidak bisa menyetel harga.
+    const slipOwner = await call("/api/orders", { method: "POST", cookie: ownerCookie, ip: nextIp(), json: orderBody({ items: [{ slug: "sambosa-ayam", qty: 2, price: 11111 }] }) });
+    assert.equal(slipOwner.status, 200);
+    assert.equal(slipOwner.data.order.items[0].price, 11111);
+    assert.equal(slipOwner.data.order.totalEst, 22222);
+    assert.equal((await call("/api/orders", { method: "POST", cookie: kasir, ip: nextIp(), json: orderBody({ items: [{ slug: "sambosa-ayam", qty: 2, price: 11111 }] }) })).status, 403);
+    const pub = await call("/api/orders", { method: "POST", ip: nextIp(), json: orderBody({ items: [{ slug: "sambosa-ayam", qty: 2, price: 1 }] }) });
+    assert.equal(pub.status, 200);
+    assert.equal(pub.data.order.items[0].price, catalog, "pembeli publik menyetel harga sendiri");
   });
 
   test("pelanggan bertempo (TOP): kasir boleh piutang, jatuh tempo dihitung server, piutang tampil per pelanggan", async () => {

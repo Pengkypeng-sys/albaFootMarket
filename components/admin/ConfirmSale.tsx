@@ -76,6 +76,7 @@ export function ConfirmSale(p: Props) {
               <li key={i.slug}>
                 <span>
                   {i.qty}× {i.name}
+                  {i.manual ? <small className="mark-empty" data-warn="true" style={{ marginLeft: "0.4rem" }}>harga manual {formatRp(i.price)}</small> : null}
                 </span>
                 <b>{formatRp(i.qty * i.price)}</b>
               </li>

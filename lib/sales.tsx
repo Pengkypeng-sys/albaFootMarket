@@ -6,7 +6,8 @@ import { api } from "./api";
 import { useCatalog } from "./catalog";
 
 /** `cost` (modal per pack) hanya dikirim server ke akun yang boleh melihat laba. */
-export type SaleItem = { slug: string; name: string; pack?: string; qty: number; price: number; cost?: number };
+/** `manual`: hanya di kasir; harga satuan diketik akun berizin grosir (bukan dari katalog), dikirim ke server untuk dicek. */
+export type SaleItem = { slug: string; name: string; pack?: string; qty: number; price: number; cost?: number; manual?: boolean };
 export type Payment = { at: string; amount: number; method: string; by: string; note?: string };
 export type Delivery = "" | "antar" | "ambil";
 export type Sale = {
@@ -190,7 +191,7 @@ export function SalesProvider({ children }: { children: ReactNode }) {
             address: input.address,
             delivery: input.delivery,
             orderId: input.orderId,
-            items: input.items.map((i) => ({ slug: i.slug, qty: i.qty })),
+            items: input.items.map((i) => ({ slug: i.slug, qty: i.qty, ...(i.manual ? { price: i.price } : {}) })),
           },
         });
         setSales((s) => [sale, ...s]);

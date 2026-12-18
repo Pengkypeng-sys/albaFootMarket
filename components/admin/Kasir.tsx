@@ -69,6 +69,8 @@ export function Kasir({
   const [slip, setSlip] = useState<{ order: Order; url: string | null; blob: Blob | null } | null>(null);
   const [slipBusy, setSlipBusy] = useState(false);
   const [customerId, setCustomerId] = useState<number | null>(null);
+  /** Harga satuan manual per barang (slug -> teks angka); kosong = harga katalog/grosir otomatis. Hanya akun berizin grosir. */
+  const [prices, setPrices] = useState<Record<string, string>>({});
   const [qrisSrc] = useQris();
   const [showQr, setShowQr] = useState(false);
 
@@ -112,7 +114,11 @@ export function Kasir({
   const ws = wholesale || customer?.type === "grosir";
   const items: SaleItem[] = priced
     .filter((p) => qty[p.slug] > 0)
-    .map((p) => ({ slug: p.slug, name: p.name, pack: p.pack, qty: qty[p.slug], price: unitPrice(p, qty[p.slug], ws) }));
+    .map((p) => {
+      const auto = unitPrice(p, qty[p.slug], ws);
+      const typed = canWholesale ? Math.min(num(prices[p.slug] ?? ""), 100_000_000) : 0;
+      return { slug: p.slug, name: p.name, pack: p.pack, qty: qty[p.slug], price: typed > 0 ? typed : auto, ...(typed > 0 && typed !== auto ? { manual: true } : {}) };
+    });
   const subtotal = saleTotal(items);
   const totalItemsCount = items.reduce((a, i) => a + i.qty, 0);
   const [confirming, setConfirming] = useState(false);
@@ -147,6 +153,7 @@ export function Kasir({
 
   const reset = () => {
     setQty({});
+    setPrices({});
     setBuyer("");
     setPhone("");
     setDelivery("");
@@ -194,7 +201,7 @@ export function Kasir({
         mode: delivery,
         address: delivery === "antar" ? address.trim() : "",
         note: note.trim(),
-        items: items.map((i) => ({ slug: i.slug, qty: i.qty })),
+        items: items.map((i) => ({ slug: i.slug, qty: i.qty, ...(i.manual ? { price: i.price } : {}) })),
         // Server menghitung harga grosir dan diskon pelanggan sendiri, sama seperti transaksi.
         ...(customerId !== null ? { customerId } : {}),
         ...(wholesale ? { wholesale: true } : {}),
@@ -268,6 +275,19 @@ export function Kasir({
     // Pesanan buatan staf membawa pelanggannya (harga slip = harga transaksi); pesanan website dicocokkan lewat nomor HP.
     const match = o.customerId !== undefined && customers.some((c) => c.id === o.customerId) ? { id: o.customerId, warn: "" } : matchCustomer(o.phone);
     setCustomerId(match.id);
+    // Slip buatan staf bisa memuat harga manual (B2B). Akun berizin grosir membawanya; akun lain diberi tahu bahwa total bisa berbeda dari slip.
+    const wsOrder = customers.find((c) => c.id === match.id)?.type === "grosir";
+    const carried: Record<string, string> = {};
+    if (o.source === "staff") {
+      for (const l of o.items) {
+        const p = priced.find((x) => x.slug === l.slug);
+        const q = next[l.slug];
+        if (!p || !q || l.price === undefined || l.price === unitPrice(p, q, wsOrder)) continue;
+        if (canWholesale) carried[l.slug] = String(l.price);
+        else skipped.push(`${l.name} (harga slip ${formatRp(l.price)} diatur Pemilik; total di Kasir bisa berbeda)`);
+      }
+    }
+    setPrices(carried);
     setDiscount("");
     setPaidText("");
     setReceived("");
@@ -301,6 +321,7 @@ export function Kasir({
       }
     }
     setQty(next);
+    setPrices({});
     setBuyer(parsed.name);
     setPhone(parsed.phone);
     setDelivery(parsed.mode);
@@ -463,6 +484,18 @@ export function Kasir({
                   {i.pack ? ` (${i.pack})` : ""}
                 </span>
                 <span style={{ whiteSpace: "nowrap" }}>
+                  {canWholesale ? (
+                    <input
+                      aria-label={`Harga satuan ${i.name} (Rp)`}
+                      title={i.manual ? "Harga manual; kosongkan untuk kembali ke harga otomatis" : "Ketik harga satuan untuk harga grosir/B2B manual"}
+                      value={prices[i.slug] ?? ""}
+                      onChange={(e) => setPrices((m) => ({ ...m, [i.slug]: e.target.value.replace(/\D/g, "").slice(0, 9) }))}
+                      inputMode="numeric"
+                      placeholder={String(unitPrice(priced.find((p) => p.slug === i.slug)!, i.qty, ws))}
+                      autoComplete="off"
+                      style={{ width: "5.5rem", marginRight: "0.4rem", padding: "0.2rem 0.4rem", borderRadius: 8, border: i.manual ? "1.5px solid #e0a000" : "1px solid #d8cdb8", textAlign: "right" }}
+                    />
+                  ) : null}
                   <b>{formatRp(i.qty * i.price)}</b>
                   <button
                     type="button"
