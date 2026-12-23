@@ -151,8 +151,8 @@ export function Kasir({
     ? [...new Set([5000, 10000, 20000, 50000, 100000].map((u) => Math.ceil(paidNow / u) * u))].filter((v) => v > paidNow).sort((a, b) => a - b).slice(0, 3)
     : [];
 
-  const bump = (p: Product, d: number) =>
-    setQty((m) => ({ ...m, [p.slug]: Math.min(stockOf(p.slug) ?? Infinity, Math.max(0, (m[p.slug] ?? 0) + d)) }));
+  const setCount = (p: Product, n: number) =>
+    setQty((m) => ({ ...m, [p.slug]: Math.min(stockOf(p.slug) ?? Infinity, Math.max(0, n)) }));
 
   const reset = () => {
     setQty({});
@@ -419,15 +419,22 @@ export function Kasir({
                   </small>
                 </div>
                 <span className="qty">
-                  <button type="button" aria-label={`Kurangi ${p.name}`} onClick={() => bump(p, -1)}>
+                  <button type="button" aria-label={`Kurangi ${p.name}`} onClick={() => setCount(p, (qty[p.slug] ?? 0) - 1)}>
                     −
                   </button>
-                  <span>{qty[p.slug] ?? 0}</span>
+                  <input
+                    aria-label={`Jumlah ${p.name}`}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={qty[p.slug] ?? 0}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => setCount(p, Number(e.target.value.replace(/\D/g, "").slice(0, 6)))}
+                  />
                   <button
                     type="button"
                     aria-label={`Tambah ${p.name}`}
                     disabled={left !== undefined && (qty[p.slug] ?? 0) >= left}
-                    onClick={() => bump(p, 1)}
+                    onClick={() => setCount(p, (qty[p.slug] ?? 0) + 1)}
                   >
                     +
                   </button>

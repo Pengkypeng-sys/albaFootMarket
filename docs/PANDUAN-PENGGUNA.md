@@ -81,7 +81,7 @@ Pembeli yang menekan **Kirim pesanan via WhatsApp** di keranjang otomatis tercat
 
 ## 5. Kasir
 
-1. Menu **Kasir**. Cari produk, tekan **+** untuk jumlah. Panel **Detail Transaksi** menampilkan daftar belanjaan dengan harganya; **✕** menghapus satu barang dan **Kosongkan semua** mengosongkan seluruh isian (ada konfirmasi).
+1. Menu **Kasir**. Cari produk, tekan **+** untuk jumlah, atau **ketik angkanya langsung** di kotak jumlah (mis. 15; tidak bisa melebihi stok). Panel **Detail Transaksi** menampilkan daftar belanjaan dengan harganya; **✕** menghapus satu barang dan **Kosongkan semua** mengosongkan seluruh isian (ada konfirmasi).
 2. Isi nama dan HP pembeli (boleh kosong), pilih beli di toko/ambil/antar (alamat bila antar), cara bayar (Tunai / Transfer / QRIS), catatan.
 3. **Tunai**: tekan **Uang pas** atau salah satu pecahan yang disarankan (misalnya Rp 50.000, Rp 100.000), atau ketik **Uang diterima** sendiri; kembalian muncul otomatis. Uang kurang dari tagihan tidak bisa disimpan.
    **QRIS**: tekan **Tampilkan QR toko**, pembeli scan dan mengetik nominal yang tampil. Pastikan uang sudah masuk (notifikasi di HP toko) sebelum menekan **Simpan transaksi**. Sistem belum memeriksa pembayaran QRIS secara otomatis.
