@@ -31,7 +31,7 @@ export const roles = Object.keys(roleLabels) as Role[];
 const grants: Record<Role, readonly Perm[]> = {
   owner: ["products", "stock", "kasir", "wholesale", "discount", "price", "credit", "orders", "customers", "costs", "sales_all", "sales_cancel", "activity", "users"],
   kasir: ["kasir", "orders", "customers"],
-  kanvasing: ["kasir", "wholesale", "credit", "orders", "customers"],
+  kanvasing: ["kasir", "wholesale", "price", "credit", "orders", "customers"],
   produksi: ["stock"],
   produk: ["products", "stock"],
 };

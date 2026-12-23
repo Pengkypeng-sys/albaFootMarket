@@ -41,7 +41,7 @@ export function Kasir({
   /** Mencatat pesanan belum bayar (slip pesanan); mengembalikan pesanan dari server. */
   onCreateOrder: (body: Record<string, unknown>) => Promise<Order>;
   canWholesale: boolean;
-  /** Boleh mengetik harga satuan manual (izin `price`, Pemilik). */
+  /** Boleh mengetik harga satuan manual (izin `price`: Pemilik, Sales kanvasing). */
   canPrice: boolean;
   canDiscount: boolean;
   canCredit: boolean;
@@ -287,7 +287,7 @@ export function Kasir({
         const q = next[l.slug];
         if (!p || !q || l.price === undefined || l.price === unitPrice(p, q, wsOrder)) continue;
         if (canPrice) carried[l.slug] = String(l.price);
-        else skipped.push(`${l.name} (harga slip ${formatRp(l.price)} diatur Pemilik; total di Kasir bisa berbeda)`);
+        else skipped.push(`${l.name} (harga slip ${formatRp(l.price)} diatur Pemilik atau Sales kanvasing; total di Kasir bisa berbeda)`);
       }
     }
     setPrices(carried);
